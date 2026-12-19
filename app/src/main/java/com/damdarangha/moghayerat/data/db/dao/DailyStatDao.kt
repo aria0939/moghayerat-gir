@@ -132,6 +132,12 @@ interface DailyStatDao {
     """)
     suspend fun getLatestUnfinalizedStatForProduct(productId: Long): DailyStatEntity?
 
+    @Query("SELECT * FROM daily_stats WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DailyStatEntity?
+
+    @Query("SELECT * FROM daily_stats WHERE isoDate BETWEEN :start AND :end ORDER BY isoDate DESC, productId")
+    suspend fun getRange(start: String, end: String): List<DailyStatEntity>
+
     @Query("DELETE FROM daily_stats")
     suspend fun deleteAll()
 }

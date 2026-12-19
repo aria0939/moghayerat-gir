@@ -1,6 +1,7 @@
 package com.damdarangha.moghayerat.data.db.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -23,7 +24,8 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
-        Index(value = ["productId", "isoDate"], unique = true) // یک آمار برای هر محصول و تاریخ
+        Index(value = ["productId", "isoDate"], unique = true),
+        Index(value = ["isoDate"])
     ]
 )
 data class DailyStatEntity(
@@ -66,6 +68,8 @@ data class DailyStatEntity(
     val nightShiftVariance: Int? = null,            // مغایرت واقعی شیفت شب
     // وضعیت
     val isFinalized: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val startFinalized: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val endFinalized: Boolean = false,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()

@@ -20,7 +20,7 @@ import com.damdarangha.moghayerat.data.db.entity.WorkflowEntity
         DailyStatEntity::class,
         StatHistoryEntity::class
     ],
-    version = 8,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
+    version = 9,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -119,6 +119,15 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE daily_stats ADD COLUMN dayWasteTotal INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE daily_stats ADD COLUMN dayLaboratoryTotal INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE daily_stats ADD COLUMN dayMidDayLoadingTotal INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN startFinalized INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN endFinalized INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE daily_stats SET startFinalized = isFinalized, endFinalized = CASE WHEN isFinalized = 1 AND currentStockTotal IS NOT NULL THEN 1 ELSE 0 END")
+                db.execSQL("UPDATE daily_stats SET isFinalized = CASE WHEN startFinalized = 1 AND endFinalized = 1 THEN 1 ELSE 0 END")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_stats_isoDate ON daily_stats(isoDate)")
             }
         }
     }

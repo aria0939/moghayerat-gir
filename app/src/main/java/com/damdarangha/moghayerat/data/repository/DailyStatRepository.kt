@@ -16,6 +16,7 @@ import com.damdarangha.moghayerat.util.JalaliDateConverter
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 /**
  * Repository برای آمار روزانه.
@@ -77,7 +78,7 @@ class DailyStatRepository(
      */
     suspend fun getActiveDate(): String {
         val unfinalized = dailyStatDao.getLatestUnfinalizedDate()
-        return unfinalized ?: JalaliDateConverter.todayIso()
+        return eligibleActiveDate(unfinalized)
     }
 
     /**
@@ -99,12 +100,18 @@ class DailyStatRepository(
      */
     suspend fun getActiveDateForProduct(productId: Long): String {
         val unfinalized = dailyStatDao.getLatestUnfinalizedStatForProduct(productId)
-        return unfinalized?.isoDate ?: JalaliDateConverter.todayIso()
+        return eligibleActiveDate(unfinalized?.isoDate)
     }
 
     /**
      * دریافت آخرین آمار قبل از تاریخ مشخص (برای انتقال مانده).
      */
+    private fun eligibleActiveDate(candidate: String?): String {
+        val today = LocalDate.parse(JalaliDateConverter.todayIso())
+        val date = candidate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        return if (date != null && date >= today.minusDays(1) && date <= today) date.toString() else today.toString()
+    }
+
     suspend fun getLatestStatBeforeDate(productId: Long, referenceDate: String): DailyStatEntity? =
         dailyStatDao.getLatestStatBeforeDate(productId, referenceDate)
 
@@ -126,6 +133,7 @@ class DailyStatRepository(
         val now = System.currentTimeMillis()
 
         val existing = dailyStatDao.getStat(input.productId, input.isoDate)
+        check(existing?.startFinalized != true && existing?.endFinalized != true) { "ابتدا قفل آمار را باز کنید" }
         val entity = DailyStatEntity(
             id = existing?.id ?: 0L,
             productId = input.productId,
@@ -157,6 +165,8 @@ class DailyStatRepository(
             endCumulativeVariance = result.endCumulativeVariance,
             nightShiftVariance = result.nightShiftVariance,
             isFinalized = isFinalized,
+            startFinalized = isFinalized,
+            endFinalized = isFinalized,
             notes = input.notes,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
@@ -186,7 +196,7 @@ class DailyStatRepository(
                     isoDate = input.isoDate,
                     changeType = "CREATE",
                     previousValue = null,
-                    newValue = gson.toJson(entity),
+                    newValue = gson.toJson(entity.copy(id = newId)),
                     note = "ایجاد آمار جدید"
                 )
             )
@@ -221,6 +231,8 @@ class DailyStatRepository(
     ): Long = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = dailyStatDao.getStat(input.productId, input.isoDate)
+        check(existing?.startFinalized != true) { "اول کار نهایی شده است" }
+        if (isFinalized) require(input.actualMorningStock != null) { "شمارش اول کار را ثبت کنید" }
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
 
         // محاسبه کامل برای استخراج مقادیر اول کار و عملیات روزانه روز
@@ -228,7 +240,7 @@ class DailyStatRepository(
 
         // حفظ داده‌های آخر کار از رکورد موجود (در صورت وجود)
         val currentStockTotal: Int? = existing?.currentStockTotal
-        val nightLoadingTotal: Int = existing?.nightLoadingTotal ?: fullResult.nightLoadingTotal
+        val nightLoadingTotal: Int = existing?.nightLoadingTotal ?: 0
 
         // عملیات روزانه روز — این مقادیر از input می‌آیند (در START وارد شده‌اند)
         val dayReceiptTotal: Int = fullResult.receiptTotal
@@ -295,7 +307,9 @@ class DailyStatRepository(
             startVariance = fullResult.startVariance,
             endCumulativeVariance = endCumulativeVariance,
             nightShiftVariance = nightShiftVariance,
-            isFinalized = isFinalized,
+            isFinalized = isFinalized && existing?.endFinalized == true,
+            startFinalized = isFinalized,
+            endFinalized = existing?.endFinalized ?: false,
             notes = input.notes.ifEmpty { existing?.notes ?: "" },
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
@@ -329,6 +343,8 @@ class DailyStatRepository(
     ): Long = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = dailyStatDao.getStat(input.productId, input.isoDate)
+        check(existing?.endFinalized != true) { "آخر کار نهایی شده است" }
+        if (isFinalized) require(input.currentStock != null) { "شمارش آخر کار را ثبت کنید" }
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
 
         // محاسبه کامل برای استخراج مقادیر شب (از input)
@@ -337,11 +353,11 @@ class DailyStatRepository(
         // حفظ داده‌های اول کار از رکورد موجود
         val openingStockTotal: Int = existing?.openingStockTotal ?: fullResult.openingStockTotal
         val morningLoadingTotal: Int = existing?.morningLoadingTotal ?: fullResult.morningLoadingTotal
-        val actualMorningStockTotal: Int? = if (existing != null) existing.actualMorningStockTotal else fullResult.actualMorningStockTotal
-        val startVariance: Int? = if (existing != null) existing.startVariance else fullResult.startVariance
+        val actualMorningStockTotal: Int? = existing?.actualMorningStockTotal
+        val startVariance: Int? = existing?.startVariance
         val expectedMorningStockTotal: Int = existing?.expectedMorningStockTotal
-            ?: fullResult.expectedMorningStockTotal
-        val morningVariance: Int? = if (existing != null) existing.morningVariance else fullResult.morningVariance
+            ?: ClosingVarianceMath.checked(openingStockTotal.toLong() - morningLoadingTotal)
+        val morningVariance: Int? = existing?.morningVariance
 
         // حفظ مقادیر روز از رکورد موجود
         val dayReceiptTotal: Int = existing?.dayReceiptTotal ?: 0
@@ -408,7 +424,9 @@ class DailyStatRepository(
             startVariance = startVariance,
             endCumulativeVariance = endCumulativeVariance,
             nightShiftVariance = nightShiftVariance,
-            isFinalized = isFinalized,
+            isFinalized = isFinalized && existing?.startFinalized == true,
+            startFinalized = existing?.startFinalized ?: false,
+            endFinalized = isFinalized,
             notes = input.notes.ifEmpty { existing?.notes ?: "" },
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
@@ -420,12 +438,19 @@ class DailyStatRepository(
     /**
      * متد کمکی برای ذخیره موجودیت و ثبت در تاریخچه.
      */
+    suspend fun saveFullStages(day: DailyStatInput, night: DailyStatInput, product: Product, isFinalized: Boolean): Long = database.withTransaction {
+        require(day.productId == night.productId && day.isoDate == night.isoDate)
+        saveStartStage(day, product, isFinalized)
+        saveEndStage(night, product, isFinalized)
+    }
+
     private suspend fun persistEntity(
         entity: DailyStatEntity,
         existing: DailyStatEntity?,
         changeType: String
     ): Long {
         return if (existing != null) {
+            if (entity.copy(updatedAt = existing.updatedAt) == existing) return existing.id
             dailyStatDao.update(entity)
             statHistoryDao.insert(
                 StatHistoryEntity(
@@ -452,7 +477,7 @@ class DailyStatRepository(
                     isoDate = entity.isoDate,
                     changeType = "CREATE",
                     previousValue = null,
-                    newValue = gson.toJson(entity),
+                    newValue = gson.toJson(entity.copy(id = newId)),
                     note = when (changeType) {
                         "SAVE_START_STAGE" -> "ایجاد با مرحله اول کار"
                         "SAVE_END_STAGE" -> "ایجاد با مرحله آخر کار"
@@ -467,23 +492,32 @@ class DailyStatRepository(
     /**
      * نهایی کردن آمار.
      */
-    suspend fun finalizeStat(id: Long) {
-        dailyStatDao.finalize(id)
+    suspend fun finalizeStat(id: Long) = database.withTransaction {
+        val old = dailyStatDao.getById(id) ?: return@withTransaction
+        require(old.actualMorningStockTotal != null && old.currentStockTotal != null) { "هر دو شمارش را ثبت کنید" }
+        persistEntity(old.copy(startFinalized = true, endFinalized = true, isFinalized = true, updatedAt = System.currentTimeMillis()), old, "FINALIZE")
+        Unit
     }
 
     /**
      * لغو نهایی‌سازی آمار.
      */
-    suspend fun unfinalizeStat(id: Long) {
-        dailyStatDao.unfinalize(id)
+    suspend fun unfinalizeStat(id: Long, stage: String = "FULL") = database.withTransaction {
+        val old = dailyStatDao.getById(id) ?: return@withTransaction
+        val start = old.startFinalized && stage == "END"
+        val end = old.endFinalized && stage == "START"
+        persistEntity(old.copy(startFinalized = start, endFinalized = end, isFinalized = start && end, updatedAt = System.currentTimeMillis()), old, "UNFINALIZE_" + stage)
+        Unit
     }
 
     /**
      * حذف آمار.
      */
     suspend fun deleteStat(id: Long) = database.withTransaction {
+        val old = dailyStatDao.getById(id) ?: return@withTransaction
+        statHistoryDao.insert(StatHistoryEntity(statId = id, productId = old.productId, isoDate = old.isoDate,
+            changeType = "DELETE", previousValue = gson.toJson(old), newValue = null, note = "حذف آمار"))
         dailyStatDao.delete(id)
-        statHistoryDao.deleteForStat(id)
     }
 
     /**

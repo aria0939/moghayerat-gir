@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.damdarangha.moghayerat.MoghayeratApplication
 import com.damdarangha.moghayerat.domain.calculation.VarianceCalculator
+import com.damdarangha.moghayerat.domain.calculation.ClosingVarianceMath
 import com.damdarangha.moghayerat.domain.model.BoxAndUnits
 import com.damdarangha.moghayerat.domain.model.DailyStatInput
 import com.damdarangha.moghayerat.domain.model.Product
@@ -159,7 +160,17 @@ data class StatEntryUiState(
                 currentStock = if (hasCurrentStock) currentStock else null,
                 notes = notes
             )
-            return VarianceCalculator.calculate(input, product)
+            val dayInput = input.copy(receipt = startReceipt, returns = startReturns, gifts = startGifts,
+                waste = startWaste, laboratory = startLaboratory, midDayLoading = startMidDayLoading,
+                nightLoading = BoxAndUnits.ZERO, currentStock = null)
+            return try {
+                val day = VarianceCalculator.calculate(dayInput, product)
+                val total = VarianceCalculator.calculate(input, product)
+                val closing = ClosingVarianceMath.variances(total.expectedClosingStockTotal, total.currentStockTotal, day.startVariance)
+                total.copy(expectedMorningStockTotal = day.expectedMorningStockTotal, morningVariance = day.morningVariance,
+                    startVariance = day.startVariance, closingVariance = closing.legacy,
+                    endCumulativeVariance = closing.cumulative, nightShiftVariance = closing.shift)
+            } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
         }
 }
 
@@ -181,7 +192,7 @@ class StatEntryViewModel(
 
     // ذخیره خودکار با debounce
     private var autoSaveJob: kotlinx.coroutines.Job? = null
-    private val autoSaveDelay = 2000L  // ۲ ثانیه
+    private val autoSaveDelay = 450L  // ۲ ثانیه
 
     /**
      * آیا این مرحله START است.
@@ -228,13 +239,13 @@ class StatEntryViewModel(
      *   (receipt، returns، ...) استفاده می‌کند. فیلدهای اول کار از state فعلی می‌گیرد.
      * - در FULL: همه فیلدها از state فعلی می‌گیرد (که عملیات روزانه آخر کار را نشان می‌دهد).
      */
-    private fun buildInput(): DailyStatInput {
+    private fun buildInput(targetStage: StatEntryStage = stage): DailyStatInput {
         val state = _uiState.value
         val product = state.product ?: throw IllegalStateException("product null")
         val actualMorning = if (state.hasActualMorningStock) state.actualMorningStock else null
 
         // انتخاب فیلدهای عملیات روزانه بر اساس مرحله
-        val (effReceipt, effReturns, effGifts, effWaste, effLaboratory, effMidDayLoading) = when (stage) {
+        val (effReceipt, effReturns, effGifts, effWaste, effLaboratory, effMidDayLoading) = when (targetStage) {
             StatEntryStage.START -> SixTuple(
                 state.startReceipt, state.startReturns, state.startGifts,
                 state.startWaste, state.startLaboratory, state.startMidDayLoading
@@ -285,7 +296,7 @@ class StatEntryViewModel(
         val savedId = when (stage) {
             StatEntryStage.START -> app.dailyStatRepository.saveStartStage(input, product, isFinalized = false)
             StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
-            StatEntryStage.FULL -> app.dailyStatRepository.saveStat(input, product, isFinalized = false)
+            StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
         }
         _uiState.update {
             it.copy(
@@ -386,7 +397,11 @@ class StatEntryViewModel(
                         },
                         hasCurrentStock = existingStat.currentStockTotal != null,
                         notes = existingStat.notes,
-                        isFinalized = existingStat.isFinalized,
+                        isFinalized = when (stage) {
+                            StatEntryStage.START -> existingStat.startFinalized
+                            StatEntryStage.END -> existingStat.endFinalized
+                            StatEntryStage.FULL -> existingStat.startFinalized || existingStat.endFinalized
+                        },
                         statId = existingStat.id,
                         endStageSaved = existingStat.currentStockTotal != null,
                         startStageSaved = existingStat.actualMorningStockTotal != null
@@ -523,6 +538,7 @@ class StatEntryViewModel(
 
     fun updateNotes(notes: String) {
         _uiState.update { it.copy(notes = notes) }
+        scheduleAutoSave()
     }
 
     fun clearWarning() {
@@ -573,6 +589,7 @@ class StatEntryViewModel(
      * ذخیره آمار (پیش‌نویس) - stage-aware.
      */
     fun saveDraft() {
+        if (_uiState.value.isSaving || _uiState.value.isFinalized) return
         autoSaveJob?.cancel()
         val state = _uiState.value
         val product = state.product ?: return
@@ -584,7 +601,7 @@ class StatEntryViewModel(
                 val savedId = when (stage) {
                     StatEntryStage.START -> app.dailyStatRepository.saveStartStage(input, product, isFinalized = false)
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
-                    StatEntryStage.FULL -> app.dailyStatRepository.saveStat(input, product, isFinalized = false)
+                    StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
                 }
                 _uiState.update {
                     it.copy(
@@ -614,6 +631,7 @@ class StatEntryViewModel(
      * نهایی کردن آمار - stage-aware.
      */
     fun finalizeStat() {
+        if (_uiState.value.isSaving || _uiState.value.isFinalized) return
         autoSaveJob?.cancel()
         val state = _uiState.value
         val product = state.product ?: return
@@ -625,7 +643,7 @@ class StatEntryViewModel(
                 val savedId = when (stage) {
                     StatEntryStage.START -> app.dailyStatRepository.saveStartStage(input, product, isFinalized = true)
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = true)
-                    StatEntryStage.FULL -> app.dailyStatRepository.saveStat(input, product, isFinalized = true)
+                    StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = true)
                 }
                 _uiState.update {
                     it.copy(
@@ -660,7 +678,7 @@ class StatEntryViewModel(
         val statId = _uiState.value.statId ?: return
         viewModelScope.launch {
             try {
-                app.dailyStatRepository.unfinalizeStat(statId)
+                app.dailyStatRepository.unfinalizeStat(statId, stage.name)
                 _uiState.update { it.copy(isFinalized = false) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(saveMessage = "خطا در لغو نهایی‌سازی: ${e.message}") }
@@ -690,7 +708,7 @@ class StatEntryViewModel(
         viewModelScope.launch {
             // اگر نهایی شده، ابتدا لغو نهایی کن
             if (state.isFinalized && statId != null) {
-                app.dailyStatRepository.unfinalizeStat(statId)
+                app.dailyStatRepository.unfinalizeStat(statId, stage.name)
             }
 
             val newState = when (stage) {
@@ -756,7 +774,7 @@ class StatEntryViewModel(
                 val savedId = when (stage) {
                     StatEntryStage.START -> app.dailyStatRepository.saveStartStage(input, product, isFinalized = false)
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
-                    StatEntryStage.FULL -> app.dailyStatRepository.saveStat(input, product, isFinalized = false)
+                    StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
                 }
                 _uiState.update {
                     it.copy(

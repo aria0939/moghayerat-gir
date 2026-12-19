@@ -75,6 +75,16 @@ class BackupManager(private val context: Context, private val database: AppDatab
                 if (!value.isJsonNull) requireFields(o, "", "", key, "")
             }
             LocalDate.parse(o.get("isoDate").asString)
+            if (!o.has("startFinalized") && !o.has("endFinalized")) {
+                val legacy = o.get("isFinalized").asBoolean
+                val end = legacy && o.get("currentStockTotal")?.isJsonNull == false
+                o.addProperty("startFinalized", legacy)
+                o.addProperty("endFinalized", end)
+                o.addProperty("isFinalized", legacy && end)
+            } else {
+                requireFields(o, "", "", "", "startFinalized endFinalized")
+                require(o.get("isFinalized").asBoolean == (o.get("startFinalized").asBoolean && o.get("endFinalized").asBoolean))
+            }
         }
         if (version == 2) {
             for (row in rows("workflows")) requireFields(row.asJsonObject, "name", "id createdAt", "displayOrder", "isActive")
