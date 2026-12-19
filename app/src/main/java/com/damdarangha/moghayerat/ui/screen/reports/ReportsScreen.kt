@@ -71,6 +71,7 @@ import com.damdarangha.moghayerat.util.JalaliDateConverter
 @Composable
 fun ReportsScreen(
     onBack: () -> Unit,
+    onAnalyticsClick: () -> Unit = {},
     viewModel: ReportsViewModel = viewModel(
         factory = ReportsViewModel.factory(MoghayeratApplication.instance)
     )
@@ -134,6 +135,9 @@ fun ReportsScreen(
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            OutlinedButton(onClick = onAnalyticsClick, modifier = Modifier.fillMaxWidth()) {
+                Text("گزارش هفتگی / ماهانه و Excel")
+            }
             // انتخاب گردش کار
             if (state.workflows.isNotEmpty()) {
                 Text(

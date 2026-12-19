@@ -73,6 +73,8 @@ fun HomeScreen(
     onSettingsClick: () -> Unit,
     onWorkflowManagementClick: () -> Unit,
     onBackupClick: () -> Unit,
+    onAnalyticsClick: () -> Unit = {},
+    onAuditClick: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(MoghayeratApplication.instance)
     )
@@ -124,6 +126,14 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(20.dp))
+
+        androidx.compose.material3.Button(onClick = onAnalyticsClick, modifier = Modifier.fillMaxWidth()) {
+            Text("داشبورد تحلیلی و گزارش دوره‌ای")
+        }
+        androidx.compose.material3.OutlinedButton(onClick = onAuditClick, modifier = Modifier.fillMaxWidth()) {
+            Text("تاریخچه تغییرات")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
 
         // ===== بخش گردش کارها =====
         Text(

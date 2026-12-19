@@ -23,6 +23,9 @@ interface StatHistoryDao {
     @Query("SELECT * FROM stat_history")
     suspend fun getAll(): List<StatHistoryEntity>
 
+    @Query("SELECT * FROM stat_history ORDER BY changedAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun getRecent(limit: Int, offset: Int): List<StatHistoryEntity>
+
     @Query("DELETE FROM stat_history")
     suspend fun deleteAll()
 }

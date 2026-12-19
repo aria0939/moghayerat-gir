@@ -47,6 +47,8 @@ object Routes {
     const val PRODUCT_MANAGEMENT = "product_management"
     const val WORKFLOW_MANAGEMENT = "workflow_management"
     const val BACKUP = "backup"
+    const val ANALYTICS = "analytics"
+    const val AUDIT = "audit"
 
     fun productList(workflowId: Long) = "product_list/$workflowId"
     fun statEntry(productId: Long, isoDate: String, stage: String = "FULL") = "stat_entry/$productId/$isoDate/$stage"
@@ -127,7 +129,9 @@ fun AppNavigation() {
                         onHistoryClick = { navController.navigate(Routes.HISTORY) },
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                         onWorkflowManagementClick = { navController.navigate(Routes.WORKFLOW_MANAGEMENT) },
-                        onBackupClick = { navController.navigate(Routes.BACKUP) }
+                        onBackupClick = { navController.navigate(Routes.BACKUP) },
+                        onAnalyticsClick = { navController.navigate(Routes.ANALYTICS) },
+                        onAuditClick = { navController.navigate(Routes.AUDIT) }
                     )
                 }
             }
@@ -189,7 +193,7 @@ fun AppNavigation() {
                 onNavigate = { route -> navigateTab(route) }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                    ReportsScreen(onBack = { navController.popBackStack() })
+                    ReportsScreen(onBack = { navController.popBackStack() }, onAnalyticsClick = { navController.navigate(Routes.ANALYTICS) })
                 }
             }
         }
@@ -229,6 +233,12 @@ fun AppNavigation() {
             WorkflowManagementScreen(onBack = { navController.popBackStack() })
         }
 
+        composable(Routes.ANALYTICS) {
+            com.damdarangha.moghayerat.ui.screen.analytics.AnalyticsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.AUDIT) {
+            com.damdarangha.moghayerat.ui.screen.analytics.AuditScreen(onBack = { navController.popBackStack() })
+        }
         composable(Routes.BACKUP) {
             BackupScreen(onBack = { navController.popBackStack() })
         }
