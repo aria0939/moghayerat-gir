@@ -3,6 +3,9 @@ on:
   push:
     branches: ['develop/v4.0.0']
   workflow_dispatch:
+concurrency:
+  group: v4-experimental
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -40,4 +43,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v4.0.0-alpha01 app/build/outputs/apk/debug/*.apk --target "$GITHUB_SHA" --title "4.0.0-alpha01 (experimental)" --notes-file V4_ALPHA.md --prerelease --latest=false
+          if gh release view v4.0.0-alpha02 >/dev/null 2>&1; then echo 'This prerelease tag already exists; artifact available in this run.'; exit 0; fi
+          gh release create v4.0.0-alpha02 app/build/outputs/apk/debug/*.apk --target "$GITHUB_SHA" --title "4.0.0-alpha02 (experimental)" --notes-file V4_ALPHA.md --prerelease --latest=false

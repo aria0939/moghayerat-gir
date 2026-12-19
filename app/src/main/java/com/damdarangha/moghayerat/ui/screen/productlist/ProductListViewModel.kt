@@ -47,6 +47,7 @@ class ProductListViewModel(
 
     private val _searchQuery = MutableStateFlow("")
     private val _statInfos = MutableStateFlow<Map<Long, ProductStatInfo>>(emptyMap())
+    private var latestStats: List<com.damdarangha.moghayerat.data.db.entity.DailyStatEntity> = emptyList()
     private val _workflowName = MutableStateFlow("")
     private val _shiftReviewEnabled = MutableStateFlow(false)
     private val _totalProducts = MutableStateFlow(0)
@@ -130,6 +131,7 @@ class ProductListViewModel(
         viewModelScope.launch {
             productsFlow.collect { products ->
                 _totalProducts.value = products.size
+                refreshFromList(latestStats)
             }
         }
     }
@@ -155,6 +157,7 @@ class ProductListViewModel(
      * به‌روزرسانی وضعیت‌ها از لیست آمار (بدون N+1 query).
      */
     private fun refreshFromList(stats: List<com.damdarangha.moghayerat.data.db.entity.DailyStatEntity>) {
+        latestStats = stats
         val infos = mutableMapOf<Long, ProductStatInfo>()
         val statsByProduct = stats.associateBy { it.productId }
 

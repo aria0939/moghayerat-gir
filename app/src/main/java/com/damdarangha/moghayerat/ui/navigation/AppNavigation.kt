@@ -84,14 +84,23 @@ private fun AnimatedContentTransitionScope<*>.defaultPopExit(cfg: NavTransitionC
 fun AppNavigation() {
     val navController = rememberNavController()
     val cfg = rememberNavTransitionConfig()
+    val tabRoutes = setOf(Routes.HOME, Routes.REPORTS, Routes.PRODUCT_MANAGEMENT, Routes.SETTINGS)
+    fun navigateTab(route: String) {
+        if (navController.currentDestination?.route == route) return
+        navController.navigate(route) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     NavHost(
         navController = navController,
         startDestination = Routes.WELCOME,
-        enterTransition = { defaultEnter(cfg) },
-        exitTransition = { defaultExit(cfg) },
-        popEnterTransition = { defaultPopEnter(cfg) },
-        popExitTransition = { defaultPopExit(cfg) }
+        enterTransition = { if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) EnterTransition.None else defaultEnter(cfg) },
+        exitTransition = { if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) ExitTransition.None else defaultExit(cfg) },
+        popEnterTransition = { if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) EnterTransition.None else defaultPopEnter(cfg) },
+        popExitTransition = { if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) ExitTransition.None else defaultPopExit(cfg) }
     ) {
 
         composable(Routes.WELCOME) {
@@ -107,14 +116,7 @@ fun AppNavigation() {
         composable(Routes.HOME) {
             ScaffoldWithBottomNav(
                 currentRoute = Routes.HOME,
-                onNavigate = { route ->
-                    when (route) {
-                        Routes.HOME -> { }
-                        Routes.REPORTS -> navController.navigate(Routes.REPORTS) { launchSingleTop = true }
-                        Routes.PRODUCT_MANAGEMENT -> navController.navigate(Routes.PRODUCT_MANAGEMENT) { launchSingleTop = true }
-                        Routes.SETTINGS -> navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
-                    }
-                }
+                onNavigate = { route -> navigateTab(route) }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     HomeScreen(
@@ -138,14 +140,22 @@ fun AppNavigation() {
             val workflowId = backStackEntry.arguments?.getLong("workflowId") ?: 0L
             val app = com.damdarangha.moghayerat.MoghayeratApplication.instance
             val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+            val navigating = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
             ProductListScreen(
                 workflowId = workflowId,
                 onProductClick = { product, stage ->
                     // استفاده از coroutine به‌جای runBlocking (رفع لگ main thread)
-                    coroutineScope.launch {
-                        val activeDate = app.dailyStatRepository.getActiveDateForProduct(product.id)
-                        navController.navigate(Routes.statEntry(product.id, activeDate, stage))
+                    if (!navigating.value) {
+                        navigating.value = true
+                        coroutineScope.launch {
+                            try {
+                                val activeDate = app.dailyStatRepository.getActiveDateForProduct(product.id)
+                                if (navController.currentDestination?.route == Routes.PRODUCT_LIST) {
+                                    navController.navigate(Routes.statEntry(product.id, activeDate, stage)) { launchSingleTop = true }
+                                }
+                            } finally { navigating.value = false }
+                        }
                     }
                 },
                 onBack = { navController.popBackStack() }
@@ -176,14 +186,7 @@ fun AppNavigation() {
         composable(Routes.REPORTS) {
             ScaffoldWithBottomNav(
                 currentRoute = Routes.REPORTS,
-                onNavigate = { route ->
-                    when (route) {
-                        Routes.HOME -> navController.navigate(Routes.HOME) { popUpTo(Routes.REPORTS) { inclusive = true } }
-                        Routes.REPORTS -> { }
-                        Routes.PRODUCT_MANAGEMENT -> navController.navigate(Routes.PRODUCT_MANAGEMENT) { popUpTo(Routes.REPORTS) { inclusive = true } }
-                        Routes.SETTINGS -> navController.navigate(Routes.SETTINGS) { popUpTo(Routes.REPORTS) { inclusive = true } }
-                    }
-                }
+                onNavigate = { route -> navigateTab(route) }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     ReportsScreen(onBack = { navController.popBackStack() })
@@ -203,14 +206,7 @@ fun AppNavigation() {
         composable(Routes.SETTINGS) {
             ScaffoldWithBottomNav(
                 currentRoute = Routes.SETTINGS,
-                onNavigate = { route ->
-                    when (route) {
-                        Routes.HOME -> navController.navigate(Routes.HOME) { popUpTo(Routes.SETTINGS) { inclusive = true } }
-                        Routes.REPORTS -> navController.navigate(Routes.REPORTS) { popUpTo(Routes.SETTINGS) { inclusive = true } }
-                        Routes.PRODUCT_MANAGEMENT -> navController.navigate(Routes.PRODUCT_MANAGEMENT) { popUpTo(Routes.SETTINGS) { inclusive = true } }
-                        Routes.SETTINGS -> { }
-                    }
-                }
+                onNavigate = { route -> navigateTab(route) }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     SettingsScreen(onBack = { navController.popBackStack() })
@@ -221,14 +217,7 @@ fun AppNavigation() {
         composable(Routes.PRODUCT_MANAGEMENT) {
             ScaffoldWithBottomNav(
                 currentRoute = Routes.PRODUCT_MANAGEMENT,
-                onNavigate = { route ->
-                    when (route) {
-                        Routes.HOME -> navController.navigate(Routes.HOME) { popUpTo(Routes.PRODUCT_MANAGEMENT) { inclusive = true } }
-                        Routes.REPORTS -> navController.navigate(Routes.REPORTS) { popUpTo(Routes.PRODUCT_MANAGEMENT) { inclusive = true } }
-                        Routes.PRODUCT_MANAGEMENT -> { }
-                        Routes.SETTINGS -> navController.navigate(Routes.SETTINGS) { popUpTo(Routes.PRODUCT_MANAGEMENT) { inclusive = true } }
-                    }
-                }
+                onNavigate = { route -> navigateTab(route) }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     ProductManagementScreen(onBack = { navController.popBackStack() })

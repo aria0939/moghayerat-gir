@@ -57,7 +57,8 @@ class ReportsViewModel(
         viewModelScope.launch {
             app.workflowRepository.observeActiveWorkflows().collect { workflows ->
                 _uiState.update { it.copy(workflows = workflows) }
-                if (_uiState.value.selectedWorkflow == null && workflows.isNotEmpty()) {
+                if (workflows.isEmpty()) _uiState.update { it.copy(isLoading = false, selectedWorkflow = null, stats = emptyList(), products = emptyList()) }
+                if (_uiState.value.selectedWorkflow?.id !in workflows.map { it.id } && workflows.isNotEmpty()) {
                     selectWorkflow(workflows.first())
                 }
             }
@@ -68,8 +69,11 @@ class ReportsViewModel(
      * انتخاب گردش کار و بارگذاری آمار آن.
      * reportFile قبلی را پاک می‌کند تا فایل نامرتبط نمایش داده نشود.
      */
+    private var selectionJob: kotlinx.coroutines.Job? = null
+
     fun selectWorkflow(workflow: Workflow) {
-        viewModelScope.launch {
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     selectedWorkflow = workflow,

@@ -24,36 +24,36 @@ fun forwardEnterTransition(isRtl: Boolean): EnterTransition {
     val direction = if (isRtl) -1 else 1
     return slideInHorizontally(
         animationSpec = tween(MotionSpec.DURATION_FORWARD, easing = MotionSpec.EasingStandard),
-        initialOffsetX = { fullWidth -> direction * fullWidth }
-    ) + fadeIn(animationSpec = tween(MotionSpec.DURATION_FADE, easing = MotionSpec.EasingStandard))
+        initialOffsetX = { fullWidth -> direction * (fullWidth / 5) }
+    )
 }
 
 fun forwardExitTransition(isRtl: Boolean): ExitTransition {
     val direction = if (isRtl) 1 else -1
     return slideOutHorizontally(
         animationSpec = tween(MotionSpec.DURATION_FORWARD, easing = MotionSpec.EasingStandard),
-        targetOffsetX = { fullWidth -> direction * fullWidth }
-    ) + fadeOut(animationSpec = tween(MotionSpec.DURATION_FADE, easing = MotionSpec.EasingStandard))
+        targetOffsetX = { fullWidth -> direction * (fullWidth / 5) }
+    )
 }
 
 fun backwardEnterTransition(isRtl: Boolean): EnterTransition {
     val direction = if (isRtl) 1 else -1
     return slideInHorizontally(
         animationSpec = tween(MotionSpec.DURATION_BACKWARD, easing = MotionSpec.EasingStandard),
-        initialOffsetX = { fullWidth -> direction * fullWidth }
-    ) + fadeIn(animationSpec = tween(MotionSpec.DURATION_FADE, easing = MotionSpec.EasingStandard))
+        initialOffsetX = { fullWidth -> direction * (fullWidth / 5) }
+    )
 }
 
 fun backwardExitTransition(isRtl: Boolean): ExitTransition {
     val direction = if (isRtl) -1 else 1
     return slideOutHorizontally(
         animationSpec = tween(MotionSpec.DURATION_BACKWARD, easing = MotionSpec.EasingStandard),
-        targetOffsetX = { fullWidth -> direction * fullWidth }
-    ) + fadeOut(animationSpec = tween(MotionSpec.DURATION_FADE, easing = MotionSpec.EasingStandard))
+        targetOffsetX = { fullWidth -> direction * (fullWidth / 5) }
+    )
 }
 
-fun reducedEnterTransition(): EnterTransition = fadeIn(animationSpec = tween(MotionSpec.DURATION_FADE))
-fun reducedExitTransition(): ExitTransition = fadeOut(animationSpec = tween(MotionSpec.DURATION_FADE))
+fun reducedEnterTransition(): EnterTransition = EnterTransition.None
+fun reducedExitTransition(): ExitTransition = ExitTransition.None
 
 @Composable
 fun isRtlLayout(): Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl

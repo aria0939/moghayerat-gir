@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -63,15 +64,14 @@ class HomeViewModel(
             // ترکیب دو flow: گردش‌کارها + آمارهای تاریخ فعال (ری‌اکتیو)
             combine(
                 app.workflowRepository.observeActiveWorkflows(),
-                app.dailyStatRepository.observeStatsForDate(activeIso)
-            ) { workflows, stats ->
+                app.dailyStatRepository.observeStatsForDate(activeIso),
+                app.productRepository.observeActiveProducts()
+            ) { workflows, stats, allProducts ->
+                val productsByWorkflow = allProducts.groupBy { it.workflowId }
                 val statsByProduct = stats.associateBy { it.productId }
                 val workflowStats = workflows.map { workflow ->
-                    // بهینه‌سازی: یک‌بار محصولات هر گردش‌کار را بگیر
-                    val products = app.productRepository
-                        .observeActiveProductsByWorkflow(workflow.id).first()
-                    val workflowProductIds = products.map { it.id }.toSet()
-                    val workflowStatsList = stats.filter { it.productId in workflowProductIds }
+                    val products = productsByWorkflow[workflow.id].orEmpty()
+                    val workflowStatsList = products.mapNotNull { statsByProduct[it.id] }
 
                     WorkflowWithStats(
                         id = workflow.id,
@@ -83,7 +83,7 @@ class HomeViewModel(
                     )
                 }
                 workflowStats
-            }.collect { workflowStats ->
+            }.flowOn(Dispatchers.Default).collect { workflowStats ->
                 _uiState.update {
                     it.copy(
                         todayJalali = activeJalali.toDisplayString(),
