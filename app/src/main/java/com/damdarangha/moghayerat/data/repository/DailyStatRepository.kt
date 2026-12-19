@@ -1,5 +1,8 @@
 package com.damdarangha.moghayerat.data.repository
 
+import androidx.room.withTransaction
+import com.damdarangha.moghayerat.data.db.AppDatabase
+import com.damdarangha.moghayerat.domain.calculation.ClosingVarianceMath
 import com.damdarangha.moghayerat.data.db.dao.DailyStatDao
 import com.damdarangha.moghayerat.data.db.dao.StatHistoryDao
 import com.damdarangha.moghayerat.data.db.entity.DailyStatEntity
@@ -27,7 +30,8 @@ import kotlinx.coroutines.flow.map
 class DailyStatRepository(
     private val dailyStatDao: DailyStatDao,
     private val statHistoryDao: StatHistoryDao,
-    private val gson: Gson
+    private val gson: Gson,
+    private val database: AppDatabase
 ) {
 
     suspend fun getStat(productId: Long, isoDate: String): DailyStatEntity? =
@@ -116,7 +120,7 @@ class DailyStatRepository(
         input: DailyStatInput,
         product: Product,
         isFinalized: Boolean = false
-    ): Long {
+    ): Long = database.withTransaction {
         val result = VarianceCalculator.calculate(input, product)
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
         val now = System.currentTimeMillis()
@@ -189,7 +193,7 @@ class DailyStatRepository(
             newId
         }
 
-        return id
+        id
     }
 
     /**
@@ -214,7 +218,7 @@ class DailyStatRepository(
         input: DailyStatInput,
         product: Product,
         isFinalized: Boolean = false
-    ): Long {
+    ): Long = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = dailyStatDao.getStat(input.productId, input.isoDate)
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
@@ -244,33 +248,21 @@ class DailyStatRepository(
         val nightMidDay: Int = (existing?.midDayLoadingTotal ?: 0) - (existing?.dayMidDayLoadingTotal ?: 0)
 
         // کل = روز + شب
-        val totalReceipt = dayReceiptTotal + nightReceipt
-        val totalReturns = dayReturnsTotal + nightReturns
-        val totalGifts = dayGiftsTotal + nightGifts
-        val totalWaste = dayWasteTotal + nightWaste
-        val totalLaboratory = dayLaboratoryTotal + nightLaboratory
-        val totalMidDay = dayMidDayLoadingTotal + nightMidDay
+        val totalReceipt = ClosingVarianceMath.checked(dayReceiptTotal.toLong() + nightReceipt)
+        val totalReturns = ClosingVarianceMath.checked(dayReturnsTotal.toLong() + nightReturns)
+        val totalGifts = ClosingVarianceMath.checked(dayGiftsTotal.toLong() + nightGifts)
+        val totalWaste = ClosingVarianceMath.checked(dayWasteTotal.toLong() + nightWaste)
+        val totalLaboratory = ClosingVarianceMath.checked(dayLaboratoryTotal.toLong() + nightLaboratory)
+        val totalMidDay = ClosingVarianceMath.checked(dayMidDayLoadingTotal.toLong() + nightMidDay)
 
         // محاسبه expectedClosingStock با کل (روز + شب)
-        val expectedClosingStockTotal = (
-            fullResult.openingStockTotal +
-            totalReceipt + totalReturns -
-            fullResult.morningLoadingTotal -
-            totalMidDay - nightLoadingTotal -
-            totalGifts - totalWaste - totalLaboratory
-        )
-
-        val closingVariance: Int = if (currentStockTotal != null) {
-            expectedClosingStockTotal - currentStockTotal
-        } else 0
-
-        val endCumulativeVariance: Int? = if (currentStockTotal != null) {
-            currentStockTotal - expectedClosingStockTotal
-        } else null
-
-        val nightShiftVariance: Int? = if (fullResult.startVariance != null && endCumulativeVariance != null) {
-            endCumulativeVariance - fullResult.startVariance
-        } else null
+        val expectedClosingStockTotal = ClosingVarianceMath.expected(
+            fullResult.openingStockTotal, totalReceipt, totalReturns, fullResult.morningLoadingTotal,
+            totalMidDay, nightLoadingTotal, totalGifts, totalWaste, totalLaboratory)
+        val closing = ClosingVarianceMath.variances(expectedClosingStockTotal, currentStockTotal, fullResult.startVariance)
+        val closingVariance = closing.legacy
+        val endCumulativeVariance = closing.cumulative
+        val nightShiftVariance = closing.shift
 
         val entity = DailyStatEntity(
             id = existing?.id ?: 0L,
@@ -309,7 +301,7 @@ class DailyStatRepository(
             updatedAt = now
         )
 
-        return persistEntity(entity, existing, "SAVE_START_STAGE")
+        persistEntity(entity, existing, "SAVE_START_STAGE")
     }
 
     /**
@@ -334,7 +326,7 @@ class DailyStatRepository(
         input: DailyStatInput,
         product: Product,
         isFinalized: Boolean = false
-    ): Long {
+    ): Long = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = dailyStatDao.getStat(input.productId, input.isoDate)
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
@@ -345,11 +337,11 @@ class DailyStatRepository(
         // حفظ داده‌های اول کار از رکورد موجود
         val openingStockTotal: Int = existing?.openingStockTotal ?: fullResult.openingStockTotal
         val morningLoadingTotal: Int = existing?.morningLoadingTotal ?: fullResult.morningLoadingTotal
-        val actualMorningStockTotal: Int? = existing?.actualMorningStockTotal ?: fullResult.actualMorningStockTotal
-        val startVariance: Int? = existing?.startVariance ?: fullResult.startVariance
+        val actualMorningStockTotal: Int? = if (existing != null) existing.actualMorningStockTotal else fullResult.actualMorningStockTotal
+        val startVariance: Int? = if (existing != null) existing.startVariance else fullResult.startVariance
         val expectedMorningStockTotal: Int = existing?.expectedMorningStockTotal
             ?: fullResult.expectedMorningStockTotal
-        val morningVariance: Int? = existing?.morningVariance ?: fullResult.morningVariance
+        val morningVariance: Int? = if (existing != null) existing.morningVariance else fullResult.morningVariance
 
         // حفظ مقادیر روز از رکورد موجود
         val dayReceiptTotal: Int = existing?.dayReceiptTotal ?: 0
@@ -368,34 +360,22 @@ class DailyStatRepository(
         val nightMidDay: Int = fullResult.midDayLoadingTotal
 
         // کل = روز + شب
-        val totalReceipt = dayReceiptTotal + nightReceipt
-        val totalReturns = dayReturnsTotal + nightReturns
-        val totalGifts = dayGiftsTotal + nightGifts
-        val totalWaste = dayWasteTotal + nightWaste
-        val totalLaboratory = dayLaboratoryTotal + nightLaboratory
-        val totalMidDay = dayMidDayLoadingTotal + nightMidDay
+        val totalReceipt = ClosingVarianceMath.checked(dayReceiptTotal.toLong() + nightReceipt)
+        val totalReturns = ClosingVarianceMath.checked(dayReturnsTotal.toLong() + nightReturns)
+        val totalGifts = ClosingVarianceMath.checked(dayGiftsTotal.toLong() + nightGifts)
+        val totalWaste = ClosingVarianceMath.checked(dayWasteTotal.toLong() + nightWaste)
+        val totalLaboratory = ClosingVarianceMath.checked(dayLaboratoryTotal.toLong() + nightLaboratory)
+        val totalMidDay = ClosingVarianceMath.checked(dayMidDayLoadingTotal.toLong() + nightMidDay)
 
         // محاسبه expectedClosingStock با کل (روز + شب)
-        val expectedClosingStockTotal = (
-            openingStockTotal +
-            totalReceipt + totalReturns -
-            morningLoadingTotal -
-            totalMidDay - fullResult.nightLoadingTotal -
-            totalGifts - totalWaste - totalLaboratory
-        )
-
-        val currentStockTotal: Int? = fullResult.currentStockTotal
-        val closingVariance: Int = if (currentStockTotal != null) {
-            expectedClosingStockTotal - currentStockTotal
-        } else 0
-
-        val endCumulativeVariance: Int? = if (currentStockTotal != null) {
-            currentStockTotal - expectedClosingStockTotal
-        } else null
-
-        val nightShiftVariance: Int? = if (startVariance != null && endCumulativeVariance != null) {
-            endCumulativeVariance - startVariance
-        } else null
+        val expectedClosingStockTotal = ClosingVarianceMath.expected(
+            openingStockTotal, totalReceipt, totalReturns, morningLoadingTotal,
+            totalMidDay, fullResult.nightLoadingTotal, totalGifts, totalWaste, totalLaboratory)
+        val currentStockTotal = fullResult.currentStockTotal
+        val closing = ClosingVarianceMath.variances(expectedClosingStockTotal, currentStockTotal, startVariance)
+        val closingVariance = closing.legacy
+        val endCumulativeVariance = closing.cumulative
+        val nightShiftVariance = closing.shift
 
         val entity = DailyStatEntity(
             id = existing?.id ?: 0L,
@@ -434,7 +414,7 @@ class DailyStatRepository(
             updatedAt = now
         )
 
-        return persistEntity(entity, existing, "SAVE_END_STAGE")
+        persistEntity(entity, existing, "SAVE_END_STAGE")
     }
 
     /**
@@ -501,7 +481,7 @@ class DailyStatRepository(
     /**
      * حذف آمار.
      */
-    suspend fun deleteStat(id: Long) {
+    suspend fun deleteStat(id: Long) = database.withTransaction {
         dailyStatDao.delete(id)
         statHistoryDao.deleteForStat(id)
     }

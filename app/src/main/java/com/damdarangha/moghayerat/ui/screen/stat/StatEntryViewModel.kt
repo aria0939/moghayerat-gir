@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -200,13 +202,16 @@ class StatEntryViewModel(
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             kotlinx.coroutines.delay(autoSaveDelay)
+            if (!app.settingsDataStore.autoSaveEnabled.first()) return@launch
             // فقط اگر محصول بارگذاری شده و نهایی نشده
             val state = _uiState.value
             if (state.product != null && !state.isFinalized && !state.isSaving) {
                 try {
                     saveDraftSilent()
-                } catch (_: Exception) {
-                    // خطای ذخیره خودکار بی‌صدا نادیده گرفته می‌شود
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(saveMessage = "خطا در ذخیره خودکار: ${e.message}") }
                 }
             }
         }
@@ -568,6 +573,7 @@ class StatEntryViewModel(
      * ذخیره آمار (پیش‌نویس) - stage-aware.
      */
     fun saveDraft() {
+        autoSaveJob?.cancel()
         val state = _uiState.value
         val product = state.product ?: return
 
@@ -608,6 +614,7 @@ class StatEntryViewModel(
      * نهایی کردن آمار - stage-aware.
      */
     fun finalizeStat() {
+        autoSaveJob?.cancel()
         val state = _uiState.value
         val product = state.product ?: return
 
@@ -649,6 +656,7 @@ class StatEntryViewModel(
      * لغو نهایی‌سازی.
      */
     fun unfinalizeStat() {
+        autoSaveJob?.cancel()
         val statId = _uiState.value.statId ?: return
         viewModelScope.launch {
             try {
@@ -674,6 +682,7 @@ class StatEntryViewModel(
      * سپس مقادیر صفر شده در دیتابیس ذخیره می‌شوند.
      */
     fun resetCurrentStage() {
+        autoSaveJob?.cancel()
         val state = _uiState.value
         val product = state.product ?: return
         val statId = state.statId
@@ -779,6 +788,7 @@ class StatEntryViewModel(
      * و فرم به حالت اولیه برمی‌گردد.
      */
     fun deleteStat() {
+        autoSaveJob?.cancel()
         val state = _uiState.value
         val statId = state.statId
         if (statId == null) {

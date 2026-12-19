@@ -46,7 +46,7 @@ object VarianceCalculator {
         val safeBoxCapacity = if (product.boxCapacity <= 0) 1 else product.boxCapacity
         // ضرب با بررسی سرریز
         val boxesPart = safeMultiply(input.boxes, safeBoxCapacity)
-        return boxesPart + input.units
+        return safeAdd(boxesPart, input.units)
     }
 
     /**
@@ -167,27 +167,11 @@ object VarianceCalculator {
 
         // مغایرت پایان روز = موجودی مورد انتظار - مانده واقعی
         // فقط اگر currentStock ثبت شده باشد (null = ثبت‌نشده)
-        val closingVariance: Int = if (currentStockTotal != null) {
-            safeSubtract(expectedClosingStockTotal, currentStockTotal)
-        } else {
-            0  // مقدار پیش‌فرض، اما endCumulativeVariance null خواهد بود
-        }
-
-        // ===== مغایرت‌های جدید (قرارداد جدید: منفی=کسری، مثبت=اضافه) =====
-        // startVariance = actualStartStock - expectedStartStock
         val startVariance: Int? = morningVariance?.let { safeNegate(it) }
-
-        // endCumulativeVariance = actualEndStock - expectedEndFromBaseline
-        // فقط اگر currentStock ثبت شده باشد
-        val endCumulativeVariance: Int? = if (currentStockTotal != null) {
-            safeNegate(closingVariance)
-        } else null
-
-        // nightShiftVariance = endCumulativeVariance - startVariance
-        // فقط اگر هر دو محاسبه شده باشند
-        val nightShiftVariance: Int? = if (startVariance != null && endCumulativeVariance != null) {
-            safeSubtract(endCumulativeVariance, startVariance)
-        } else null
+        val closing = ClosingVarianceMath.variances(expectedClosingStockTotal, currentStockTotal, startVariance)
+        val closingVariance = closing.legacy
+        val endCumulativeVariance = closing.cumulative
+        val nightShiftVariance = closing.shift
 
         return VarianceResult(
             openingStockTotal = openingStockTotal,
@@ -259,7 +243,7 @@ object VarianceCalculator {
      * negate امن برای جلوگیری از سرریز Int.MIN_VALUE.
      */
     private fun safeNegate(a: Int): Int {
-        if (a == Int.MIN_VALUE) return 0
+        if (a == Int.MIN_VALUE) throw IllegalStateException("سرریز عددی در تغییر علامت")
         return -a
     }
 }

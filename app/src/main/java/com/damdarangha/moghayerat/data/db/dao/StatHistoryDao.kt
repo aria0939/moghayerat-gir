@@ -19,4 +19,10 @@ interface StatHistoryDao {
 
     @Query("DELETE FROM stat_history WHERE statId = :statId")
     suspend fun deleteForStat(statId: Long)
+
+    @Query("SELECT * FROM stat_history")
+    suspend fun getAll(): List<StatHistoryEntity>
+
+    @Query("DELETE FROM stat_history")
+    suspend fun deleteAll()
 }

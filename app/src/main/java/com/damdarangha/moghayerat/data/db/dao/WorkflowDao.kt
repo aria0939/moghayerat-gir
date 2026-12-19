@@ -44,4 +44,10 @@ interface WorkflowDao {
 
     @Delete
     suspend fun delete(workflow: WorkflowEntity)
+
+    @Query("SELECT * FROM workflows")
+    suspend fun getAll(): List<WorkflowEntity>
+
+    @Query("DELETE FROM workflows")
+    suspend fun deleteAll()
 }

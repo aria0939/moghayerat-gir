@@ -1,0 +1,7 @@
+# 4.0.0-alpha01 — experimental safety bootstrap
+
+Not a production upgrade. Application ID is com.damdarangha.moghayerat.alpha, separate from the existing installed app. No production data is migrated. Use dummy data only. Main remains unchanged.
+
+Implemented: fail-closed missing migrations; transactional Room backup/restore with emergency snapshot, all four Room tables and structural validation; transactional stats and audit insertion; shared closing variance arithmetic; autosave preference and error handling; checked overflow; regression tests. Settings backup, independent finalized stages, warehouse model, UI/dashboard, weekly/monthly reports, and production migration verification remain outstanding. Prior standalone math tests passed; Android tests/build must pass before publishing.
+
+Release is an experimental prerelease only, never the latest stable release.

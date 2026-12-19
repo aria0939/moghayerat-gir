@@ -9,11 +9,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.damdarangha.moghayerat"
+        applicationId = "com.damdarangha.moghayerat.alpha"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "3.0.0"
+        versionCode = 21
+        versionName = "4.0.0-alpha01"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -70,7 +70,7 @@ interface DailyStatDao {
     @Query("SELECT COUNT(*) FROM daily_stats WHERE isoDate = :isoDate AND currentStockTotal IS NOT NULL AND closingVariance != 0")
     suspend fun countVarianceStatsForDate(isoDate: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(stat: DailyStatEntity): Long
 
     @Update
@@ -131,4 +131,7 @@ interface DailyStatDao {
         LIMIT 1
     """)
     suspend fun getLatestUnfinalizedStatForProduct(productId: Long): DailyStatEntity?
+
+    @Query("DELETE FROM daily_stats")
+    suspend fun deleteAll()
 }

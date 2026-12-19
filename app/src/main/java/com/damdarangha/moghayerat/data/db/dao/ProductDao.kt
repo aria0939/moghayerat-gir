@@ -65,4 +65,7 @@ interface ProductDao {
 
     @Query("SELECT * FROM products ORDER BY displayOrder ASC, name ASC")
     suspend fun getAllProducts(): List<ProductEntity>
+
+    @Query("DELETE FROM products")
+    suspend fun deleteAll()
 }

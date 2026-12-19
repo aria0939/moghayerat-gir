@@ -32,9 +32,7 @@ class MoghayeratApplication : Application() {
             AppDatabase.DATABASE_NAME
         )
             .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
-            // به‌عنوان safety net: اگر کاربر روی نسخه‌ی بسیار قدیمی بود (قبل از v6)،
-            // به‌جای crash کردن، دیتابیس را بازسازی می‌کند.
-            .fallbackToDestructiveMigration()
+            // Never silently delete a user database.
             .build()
 
         val gson = Gson()
@@ -43,7 +41,8 @@ class MoghayeratApplication : Application() {
         dailyStatRepository = DailyStatRepository(
             database.dailyStatDao(),
             database.statHistoryDao(),
-            gson
+            gson,
+            database
         )
         settingsDataStore = SettingsDataStore(this)
         backupManager = BackupManager(this, database, gson)
