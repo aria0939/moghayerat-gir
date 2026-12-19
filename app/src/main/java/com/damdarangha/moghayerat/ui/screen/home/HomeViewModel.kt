@@ -39,15 +39,27 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    init {
-        loadInitialData()
+    private var dataJob: kotlinx.coroutines.Job? = null
+    private var dateJob: kotlinx.coroutines.Job? = null
+    private var observedDate: String? = null
+
+    init { refreshDate() }
+
+    fun refreshDate() {
+        dateJob?.cancel()
+        dateJob = viewModelScope.launch {
+            val active = app.dailyStatRepository.getActiveDate()
+            if (active == observedDate && dataJob?.isActive == true) return@launch
+            observedDate = active
+            dataJob?.cancel()
+            loadInitialData(active)
+        }
     }
 
-    private fun loadInitialData() {
-        viewModelScope.launch {
+    private fun loadInitialData(activeIso: String) {
+        dataJob = viewModelScope.launch {
             // استفاده از «تاریخ فعال» — اگر آمار غیر نهایی‌شده وجود دارد،
             // تاریخ آن استفاده می‌شود تا آمار پس از نیمه‌شب پاک نشود.
-            val activeIso = app.dailyStatRepository.getActiveDate()
             val activeJalali = run {
                 val parts = activeIso.split("-")
                 if (parts.size == 3) {

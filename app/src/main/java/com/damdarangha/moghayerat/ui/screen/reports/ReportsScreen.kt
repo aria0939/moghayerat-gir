@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +79,7 @@ fun ReportsScreen(
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val warehouses by remember { MoghayeratApplication.instance.database.warehouseDao().observeAll() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showPdfDialog by remember { mutableStateOf(false) }
@@ -147,14 +150,14 @@ fun ReportsScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     state.workflows.forEach { workflow ->
                         FilterChip(
                             selected = state.selectedWorkflow?.id == workflow.id,
                             onClick = { viewModel.selectWorkflow(workflow) },
-                            label = { Text(workflow.name) }
+                            label = { Text((warehouses.firstOrNull { it.id == workflow.warehouseId }?.name ?: "—") + " / " + workflow.name) }
                         )
                     }
                 }

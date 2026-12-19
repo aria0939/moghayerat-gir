@@ -24,7 +24,7 @@ interface WorkflowDao {
     @Query("SELECT * FROM workflows WHERE id = :id")
     fun observeById(id: Long): Flow<WorkflowEntity?>
 
-    @Query("SELECT * FROM workflows WHERE name = :name LIMIT 1")
+    @Query("SELECT * FROM workflows WHERE name = :name AND warehouseId = 1 LIMIT 1")
     suspend fun getByName(name: String): WorkflowEntity?
 
     @Query("SELECT COUNT(*) FROM workflows")

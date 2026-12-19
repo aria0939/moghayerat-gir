@@ -134,7 +134,7 @@ class BackupManager(private val context: Context, private val database: AppDatab
             unique(data.workflows.map { it.id }) && unique(data.history.map { it.id })) { "شناسه تکراری یا نامعتبر" }
         require(data.products.map { it.workflowId to it.name }.toSet().size == data.products.size)
         require(data.dailyStats.map { it.productId to it.isoDate }.toSet().size == data.dailyStats.size)
-        require(data.workflows.map { it.name }.toSet().size == data.workflows.size)
+        require(data.workflows.map { it.warehouseId to it.name }.toSet().size == data.workflows.size)
         data.products.forEach { require(it.boxCapacity > 0); it.toDomain() }
         val productIds = data.products.map { it.id }.toSet()
         require(data.dailyStats.all { it.productId in productIds }) { "محصول مرجع آمار موجود نیست" }

@@ -23,7 +23,7 @@ import com.damdarangha.moghayerat.data.db.entity.WorkflowEntity
         DailyStatEntity::class,
         StatHistoryEntity::class
     ],
-    version = 10,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
+    version = 11,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -141,6 +141,12 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO warehouses (id, name, createdAt) VALUES (1, 'انبار اصلی', 0)")
                 db.execSQL("ALTER TABLE workflows ADD COLUMN warehouseId INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_workflows_warehouseId ON workflows(warehouseId)")
+            }
+        }
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_workflows_name")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_workflows_warehouseId_name ON workflows(warehouseId, name)")
             }
         }
     }

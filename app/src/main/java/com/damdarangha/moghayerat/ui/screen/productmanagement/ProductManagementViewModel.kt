@@ -81,10 +81,12 @@ class ProductManagementViewModel(
         group: ProductGroup,
         packagingType: PackagingType,
         boxCapacity: Int,
-        displayOrder: Int
+        displayOrder: Int,
+        workflowId: Long
     ) {
         viewModelScope.launch {
             try {
+                require(name.isNotBlank() && boxCapacity in 1..1000000) { "نام یا ظرفیت نامعتبر است" }
                 val editing = _editingProduct.value
                 if (editing != null) {
                     val updated = editing.copy(
@@ -97,14 +99,16 @@ class ProductManagementViewModel(
                     app.productRepository.updateProduct(updated)
                     _message.value = "محصول با موفقیت به‌روزرسانی شد"
                 } else {
+                    check(app.workflowRepository.getById(workflowId)?.isActive == true) { "گردش کار معتبر انتخاب کنید" }
                     val newProduct = Product(
+                        workflowId = workflowId,
                         name = name,
                         group = group,
                         packagingType = packagingType,
                         boxCapacity = boxCapacity,
                         displayOrder = displayOrder
                     )
-                    app.productRepository.addProduct(newProduct)
+                    check(app.productRepository.addProduct(newProduct) != -1L) { "محصول تکراری در این گردش کار" }
                     _message.value = "محصول جدید اضافه شد"
                 }
                 hideDialog()

@@ -71,6 +71,12 @@ fun ProductManagementScreen(
     )
 ) {
     val state by viewModel.uiState.collectAsState()
+    val app = MoghayeratApplication.instance
+    val workflows by remember { app.workflowRepository.observeAllWorkflows() }.collectAsState(initial = emptyList())
+    val warehouses by remember { app.database.warehouseDao().observeAll() }.collectAsState(initial = emptyList())
+    val workflowNames = workflows.associate { w -> w.id to ((warehouses.firstOrNull { it.id == w.warehouseId }?.name ?: "—") + " / " + w.name) }
+    var selectedWorkflow by remember { mutableStateOf<Long?>(null) }
+    var filterExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by remember { mutableStateOf<Product?>(null) }
 
@@ -108,6 +114,15 @@ fun ProductManagementScreen(
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { filterExpanded = true }) { Text(workflowNames[selectedWorkflow] ?: "همه انبارها و گردش کارها") }
+                androidx.compose.material3.DropdownMenu(filterExpanded, { filterExpanded = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("همه") }, onClick = { selectedWorkflow = null; filterExpanded = false })
+                    workflows.forEach { w ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(workflowNames[w.id] ?: w.name) }, onClick = { selectedWorkflow = w.id; filterExpanded = false })
+                    }
+                }
+            }
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
@@ -118,9 +133,10 @@ fun ProductManagementScreen(
             )
             Spacer(modifier = Modifier.padding(8.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.products, key = { it.id }) { product ->
+                items(state.products.filter { selectedWorkflow == null || it.workflowId == selectedWorkflow }, key = { it.id }) { product ->
                     ProductItemCard(
                         product = product,
+                        scopeName = workflowNames[product.workflowId] ?: "—",
                         onEdit = { viewModel.showEditDialog(product) },
                         onToggleActive = { viewModel.toggleActive(product) },
                         onDelete = { showDeleteDialog = product }
@@ -134,9 +150,11 @@ fun ProductManagementScreen(
     if (state.showAddDialog) {
         ProductFormDialog(
             product = state.editingProduct,
+            workflows = workflows.filter { it.isActive }.map { it.id to (workflowNames[it.id] ?: it.name) },
+            preferredWorkflow = selectedWorkflow,
             onDismiss = { viewModel.hideDialog() },
-            onConfirm = { name, group, packagingType, boxCapacity, displayOrder ->
-                viewModel.addOrUpdateProduct(name, group, packagingType, boxCapacity, displayOrder)
+            onConfirm = { name, group, packagingType, boxCapacity, displayOrder, workflowId ->
+                viewModel.addOrUpdateProduct(name, group, packagingType, boxCapacity, displayOrder, workflowId)
             }
         )
     }
@@ -169,6 +187,7 @@ fun ProductManagementScreen(
 @Composable
 private fun ProductItemCard(
     product: Product,
+    scopeName: String,
     onEdit: () -> Unit,
     onToggleActive: () -> Unit,
     onDelete: () -> Unit
@@ -198,6 +217,7 @@ private fun ProductItemCard(
                             MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(scopeName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.padding(2.dp))
                     Row {
                         SuggestionChip(onClick = {}, label = { Text(product.group.displayName) })
@@ -240,10 +260,14 @@ private fun ProductItemCard(
 @Composable
 private fun ProductFormDialog(
     product: Product?,
+    workflows: List<Pair<Long,String>>,
+    preferredWorkflow: Long?,
     onDismiss: () -> Unit,
-    onConfirm: (String, ProductGroup, PackagingType, Int, Int) -> Unit
+    onConfirm: (String, ProductGroup, PackagingType, Int, Int, Long) -> Unit
 ) {
     var name by remember(product) { mutableStateOf(product?.name ?: "") }
+    var workflowId by remember(product, preferredWorkflow) { mutableStateOf(product?.workflowId ?: preferredWorkflow ?: 0L) }
+    var workflowExpanded by remember { mutableStateOf(false) }
     var selectedGroup by remember(product) {
         mutableStateOf(product?.group ?: ProductGroup.STERILE)
     }
@@ -272,6 +296,17 @@ private fun ProductFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (product == null) {
+                    Text("انبار و گردش کار", style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { workflowExpanded = true }) {
+                        Text(workflows.firstOrNull { it.first == workflowId }?.second ?: "انتخاب گردش کار الزامی است")
+                    }
+                    androidx.compose.material3.DropdownMenu(workflowExpanded, { workflowExpanded = false }) {
+                        workflows.forEach { (id, label) ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { workflowId = id; workflowExpanded = false })
+                        }
+                    }
+                }
                 // فیلد نام محصول
                 OutlinedTextField(
                     value = name,
@@ -386,16 +421,17 @@ private fun ProductFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
+                    if (name.isNotBlank() && (product != null || workflows.any { it.first == workflowId })) {
                         onConfirm(
                             name.trim(),
                             selectedGroup,
                             selectedPackaging,
                             boxCapacity.toIntOrNull() ?: 1,
-                            displayOrder.toIntOrNull() ?: 0
+                            displayOrder.toIntOrNull() ?: 0,
+                            workflowId
                         )
                     }
-                }
+                }, enabled = name.isNotBlank() && (product != null || workflows.any { it.first == workflowId })
             ) { Text("ذخیره") }
         },
         dismissButton = {

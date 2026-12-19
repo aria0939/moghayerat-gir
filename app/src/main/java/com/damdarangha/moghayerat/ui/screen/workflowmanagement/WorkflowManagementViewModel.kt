@@ -74,7 +74,7 @@ class WorkflowManagementViewModel(
                         name = name,
                         displayOrder = displayOrder
                     )
-                    app.workflowRepository.addWorkflow(newWorkflow)
+                    check(app.workflowRepository.addWorkflow(newWorkflow) != -1L) { "نام گردش کار تکراری است" }
                     _message.value = "گردش کار جدید اضافه شد"
                 }
                 hideDialog()

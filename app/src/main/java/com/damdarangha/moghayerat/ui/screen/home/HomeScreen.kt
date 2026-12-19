@@ -34,6 +34,18 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -83,135 +95,77 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedWarehouse = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshDate() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val visible = remember(state.workflows, selectedWarehouse.value) {
+        state.workflows.filter { selectedWarehouse.value == null || it.warehouseId == selectedWarehouse.value }
+    }
+    val totals = remember(visible) { Triple(visible.sumOf { it.totalProducts }, visible.sumOf { it.startCount }, visible.sumOf { it.endCount }) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // ===== هدر: لوگو + آیکون اعلان =====
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_logo),
-                contentDescription = "لوگوی دامداران",
-                modifier = Modifier.height(48.dp).aspectRatio(1f),
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.Center
-            )
-            IconButton(
-                onClick = { /* برای آینده */ },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = "اعلان‌ها",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+        item(key = "header") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("مغایرت‌گیر دامداران", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(state.todayJalali, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Image(painterResource(R.drawable.ic_logo), "لوگوی دامداران", Modifier.size(44.dp), contentScale = ContentScale.Fit)
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // ===== کارت Hero =====
-        HeroCard(
-            title = "مغایرت‌گیر دامداران",
-            subtitle = "مدیریت هوشمند موجودی و کنترل دقیق مغایرت محصولات",
-            dateText = state.todayJalali
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        androidx.compose.material3.Button(onClick = onAnalyticsClick, modifier = Modifier.fillMaxWidth()) {
-            Text("داشبورد تحلیلی و گزارش دوره‌ای")
-        }
-        androidx.compose.material3.OutlinedButton(onClick = onAuditClick, modifier = Modifier.fillMaxWidth()) {
-            Text("تاریخچه تغییرات")
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-
-        androidx.compose.material3.OutlinedButton(onClick = onWarehousesClick, modifier = Modifier.fillMaxWidth()) {
-            Text("مدیریت انبارها")
-        }
-        Text("انبار فعال", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            androidx.compose.material3.TextButton(onClick = { selectedWarehouse.value = null }) { Text("همه") }
-            // Use a dropdown for an arbitrary number of warehouses.
-            val expanded = remember { androidx.compose.runtime.mutableStateOf(false) }
-            androidx.compose.material3.TextButton(onClick = { expanded.value = true }) {
-                Text(state.warehouses.firstOrNull { it.id == selectedWarehouse.value }?.name ?: "انتخاب انبار")
+        item(key = "warehouse") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("انبار فعال", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                androidx.compose.material3.TextButton(onClick = onWarehousesClick) { Text("مدیریت انبارها") }
             }
-            androidx.compose.material3.DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selectedWarehouse.value == null, { selectedWarehouse.value = null }, { Text("همه") })
                 state.warehouses.forEach { warehouse ->
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(warehouse.name) }, onClick = {
-                        selectedWarehouse.value = warehouse.id; expanded.value = false
-                    })
+                    FilterChip(selectedWarehouse.value == warehouse.id, { selectedWarehouse.value = warehouse.id }, { Text(warehouse.name) })
                 }
             }
         }
-        // ===== بخش گردش کارها =====
-        Text(
-            text = "گردش کارهای آمارگیر",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 18.sp
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // کارت‌های گردش کار
-        state.workflows.filter { selectedWarehouse.value == null || it.warehouseId == selectedWarehouse.value }.forEach { workflow ->
-            WorkflowCard(
-                workflowName = workflow.name,
-                workflowId = workflow.id,
-                totalProducts = workflow.totalProducts,
-                registeredCount = workflow.registeredToday,
-                startCount = workflow.startCount,
-                endCount = workflow.endCount,
-                onClick = {
-                    // ساخت Workflow موقت برای پاس دادن (فقط id و name نیاز است)
-                    onWorkflowClick(
-                        com.damdarangha.moghayerat.domain.model.Workflow(
-                            id = workflow.id,
-                            name = workflow.name,
-                            warehouseId = workflow.warehouseId
-                        )
-                    )
+        item(key = "summary") {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("وضعیت آمارگیری", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        StatItem("محصولات", totals.first)
+                        StatItem("اول کار", totals.second)
+                        StatItem("آخر کار", totals.third)
+                    }
+                    val progress = if (totals.first == 0) 0f else (totals.third.toFloat()/totals.first).coerceIn(0f,1f)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    Text("پیشرفت شمارش پایان: ${(progress*100).toInt().toPersian()}٪", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onAnalyticsClick, modifier = Modifier.fillMaxWidth()) { Text("داشبورد تحلیلی و خروجی گزارش") }
                 }
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // ===== بخش دسترسی سریع =====
-        Text(
-            text = "دسترسی سریع",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 18.sp
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        QuickAccessGrid(
-            onReportsClick = onReportsClick,
-            onHistoryClick = onHistoryClick,
-            onBackupClick = onBackupClick,
-            onWorkflowManagementClick = onWorkflowManagementClick
-        )
-
-        // فضای خالی برای نوار پایین
-        Spacer(modifier = Modifier.height(96.dp))
+        item(key = "workflows-title") {
+            Text("گردش کارهای آمارگیر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        if (!state.isLoading && visible.isEmpty()) item(key = "empty") {
+            Text("برای این انبار گردش کار فعالی وجود ندارد.")
+        }
+        items(visible, key = { "workflow_" + it.id }) { workflow ->
+            WorkflowCard(workflowName = workflow.name, workflowId = workflow.id, totalProducts = workflow.totalProducts,
+                registeredCount = workflow.registeredToday, startCount = workflow.startCount, endCount = workflow.endCount,
+                onClick = { onWorkflowClick(Workflow(id = workflow.id, name = workflow.name, warehouseId = workflow.warehouseId)) })
+        }
+        item(key = "quick") {
+            Text("دسترسی سریع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            QuickAccessGrid(onReportsClick = onReportsClick, onHistoryClick = onHistoryClick,
+                onBackupClick = onBackupClick, onWorkflowManagementClick = onWorkflowManagementClick)
+            OutlinedButton(onClick = onAuditClick, modifier = Modifier.fillMaxWidth()) { Text("تاریخچه تغییرات") }
+        }
     }
 }
 

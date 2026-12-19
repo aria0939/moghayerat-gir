@@ -11,7 +11,7 @@ import com.damdarangha.moghayerat.domain.model.Workflow
  */
 @Entity(
     tableName = "workflows",
-    indices = [Index(value = ["name"], unique = true), Index(value = ["warehouseId"])]
+    indices = [Index(value = ["warehouseId", "name"], unique = true), Index(value = ["warehouseId"])]
 )
 data class WorkflowEntity(
     @PrimaryKey(autoGenerate = true)
