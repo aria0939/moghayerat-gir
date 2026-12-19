@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +66,9 @@ fun BackupScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.importBackup(it) }
+    }
     // state برای دیالوگ تأیید حذف
     var backupToDelete by remember { mutableStateOf<File?>(null) }
 
@@ -79,7 +84,7 @@ fun BackupScreen(
         AlertDialog(
             onDismissRequest = { backupToDelete = null },
             title = { Text("تأیید حذف پشتیبان") },
-            text = { Text("آیا از حذف این فایل پشتیبان مطمئن هستید؟ این عمل قابل بازگشت است.") },
+            text = { Text("آیا از حذف این فایل پشتیبان مطمئن هستید؟ این عمل قابل بازگشت نیست.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -160,6 +165,10 @@ fun BackupScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                enabled = !state.isWorking, modifier = Modifier.fillMaxWidth()) {
+                Text("ورود فایل پشتیبان از حافظه گوشی")
+            }
             Text(
                 text = "فایل‌های پشتیبان موجود",
                 style = MaterialTheme.typography.titleMedium,
@@ -196,7 +205,7 @@ fun BackupScreen(
             text = {
                 Text(
                     "آیا مطمئن هستید که می‌خواهید اطلاعات را از «${file.name}» بازیابی کنید؟\n\n" +
-                    "هشدار: این عملیات تمام داده‌های فعلی را با داده‌های فایل پشتیبان جایگزین می‌کند."
+                    "پیش از بازیابی، پشتیبان اضطراری از داده‌های فعلی ساخته می‌شود. در پشتیبان کامل، داده‌ها جایگزین می‌شوند؛ پشتیبان قدیمی به صورت افزایشی بررسی می‌شود."
                 )
             },
             confirmButton = {

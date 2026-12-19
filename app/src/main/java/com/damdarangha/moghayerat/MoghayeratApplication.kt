@@ -31,8 +31,14 @@ class MoghayeratApplication : Application() {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
+            .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
             // Never silently delete a user database.
+            .addCallback(object : androidx.room.RoomDatabase.Callback() {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    super.onCreate(db)
+                    db.execSQL("INSERT OR IGNORE INTO warehouses (id, name, createdAt) VALUES (1, 'انبار اصلی', 0)")
+                }
+            })
             .build()
 
         val gson = Gson()

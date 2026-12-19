@@ -12,8 +12,8 @@ android {
         applicationId = "com.damdarangha.moghayerat.alpha"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "4.0.0-alpha03"
+        versionCode = 24
+        versionName = "4.0.0-alpha04"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

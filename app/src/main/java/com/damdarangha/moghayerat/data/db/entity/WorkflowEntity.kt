@@ -1,6 +1,7 @@
 package com.damdarangha.moghayerat.data.db.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.damdarangha.moghayerat.domain.model.Workflow
@@ -10,7 +11,7 @@ import com.damdarangha.moghayerat.domain.model.Workflow
  */
 @Entity(
     tableName = "workflows",
-    indices = [Index(value = ["name"], unique = true)]
+    indices = [Index(value = ["name"], unique = true), Index(value = ["warehouseId"])]
 )
 data class WorkflowEntity(
     @PrimaryKey(autoGenerate = true)
@@ -18,14 +19,16 @@ data class WorkflowEntity(
     val name: String,
     val displayOrder: Int,
     val isActive: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    @ColumnInfo(defaultValue = "1") val warehouseId: Long = 1L
 ) {
     fun toDomain(): Workflow = Workflow(
         id = id,
         name = name,
         displayOrder = displayOrder,
         isActive = isActive,
-        createdAt = createdAt
+        createdAt = createdAt,
+        warehouseId = warehouseId
     )
 
     companion object {
@@ -34,7 +37,8 @@ data class WorkflowEntity(
             name = workflow.name,
             displayOrder = workflow.displayOrder,
             isActive = workflow.isActive,
-            createdAt = workflow.createdAt
+            createdAt = workflow.createdAt,
+            warehouseId = workflow.warehouseId
         )
     }
 }

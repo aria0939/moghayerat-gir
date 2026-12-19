@@ -20,13 +20,15 @@ data class WorkflowWithStats(
     val totalProducts: Int,
     val registeredToday: Int,
     val startCount: Int = 0,
-    val endCount: Int = 0
+    val endCount: Int = 0,
+    val warehouseId: Long = 1L
 )
 
 data class HomeUiState(
     val todayJalali: String = "",
     val todayIso: String = "",
     val workflows: List<WorkflowWithStats> = emptyList(),
+    val warehouses: List<com.damdarangha.moghayerat.data.db.entity.WarehouseEntity> = emptyList(),
     val isLoading: Boolean = true
 )
 
@@ -65,8 +67,9 @@ class HomeViewModel(
             combine(
                 app.workflowRepository.observeActiveWorkflows(),
                 app.dailyStatRepository.observeStatsForDate(activeIso),
-                app.productRepository.observeActiveProducts()
-            ) { workflows, stats, allProducts ->
+                app.productRepository.observeActiveProducts(),
+                app.database.warehouseDao().observeAll()
+            ) { workflows, stats, allProducts, warehouses ->
                 val productsByWorkflow = allProducts.groupBy { it.workflowId }
                 val statsByProduct = stats.associateBy { it.productId }
                 val workflowStats = workflows.map { workflow ->
@@ -79,16 +82,18 @@ class HomeViewModel(
                         totalProducts = products.size,
                         registeredToday = workflowStatsList.size,
                         startCount = workflowStatsList.count { it.startVariance != null },
-                        endCount = workflowStatsList.count { it.currentStockTotal != null }
+                        endCount = workflowStatsList.count { it.currentStockTotal != null },
+                        warehouseId = workflow.warehouseId
                     )
                 }
-                workflowStats
-            }.flowOn(Dispatchers.Default).collect { workflowStats ->
+                workflowStats to warehouses
+            }.flowOn(Dispatchers.Default).collect { (workflowStats, warehouses) ->
                 _uiState.update {
                     it.copy(
                         todayJalali = activeJalali.toDisplayString(),
                         todayIso = activeIso,
                         workflows = workflowStats,
+                        warehouses = warehouses,
                         isLoading = false
                     )
                 }

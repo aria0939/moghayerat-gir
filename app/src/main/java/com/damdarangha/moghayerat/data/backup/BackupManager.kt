@@ -1,6 +1,10 @@
 package com.damdarangha.moghayerat.data.backup
 
 import android.content.Context
+import android.net.Uri
+import com.damdarangha.moghayerat.data.datastore.SettingsBackup
+import com.damdarangha.moghayerat.data.datastore.SettingsDataStore
+import com.damdarangha.moghayerat.data.db.entity.WarehouseEntity
 import androidx.room.withTransaction
 import com.damdarangha.moghayerat.data.db.AppDatabase
 import com.damdarangha.moghayerat.data.db.entity.DailyStatEntity
@@ -18,13 +22,15 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 import java.util.UUID
 
-/** Version 2 is a consistent snapshot of all Room tables (not DataStore preferences). */
+/** Version 3 includes all Room tables and separately stored preferences. */
 class BackupManager(private val context: Context, private val database: AppDatabase, private val gson: Gson) {
     private val backupDir: File by lazy { File(context.filesDir, "backups").apply { check(isDirectory || mkdirs()) } }
     private val maxBytes = 128L * 1024 * 1024
-    private suspend fun snapshot() = BackupData(2, System.currentTimeMillis(),
+    private val settings = SettingsDataStore(context)
+    private suspend fun snapshot() = BackupData(3, System.currentTimeMillis(),
         database.productDao().getAllProducts(), database.dailyStatDao().getAll(),
-        database.workflowDao().getAll(), database.statHistoryDao().getAll())
+        database.workflowDao().getAll(), database.statHistoryDao().getAll(),
+        database.warehouseDao().getAll(), settings.snapshot())
 
     private fun writeSnapshot(data: BackupData, prefix: String): File {
         val target = File(backupDir, "${prefix}_${data.createdAt}_${UUID.randomUUID()}.json")
@@ -62,14 +68,14 @@ class BackupManager(private val context: Context, private val database: AppDatab
         val root = file.reader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
         requireFields(root, "", "createdAt", "version", "")
         val version = root.get("version").asInt
-        require(version == 1 || version == 2) { "نسخه پشتیبان پشتیبانی نمی‌شود" }
+        require(version in 1..3) { "نسخه پشتیبان پشتیبانی نمی‌شود" }
         fun rows(key: String) = root.getAsJsonArray(key) ?: throw IllegalArgumentException("بخش $key موجود نیست")
         for (row in rows("products")) requireFields(row.asJsonObject, "name group packagingType", "id workflowId createdAt", "boxCapacity displayOrder", "isActive")
         for (row in rows("dailyStats")) {
             val o = row.asJsonObject
             requireFields(o, "isoDate jalaliDate notes", "id productId createdAt updatedAt",
                 "openingStockTotal morningLoadingTotal receiptTotal returnsTotal giftsTotal wasteTotal laboratoryTotal midDayLoadingTotal nightLoadingTotal expectedMorningStockTotal expectedClosingStockTotal closingVariance" +
-                    if (version == 2) " dayReceiptTotal dayReturnsTotal dayGiftsTotal dayWasteTotal dayLaboratoryTotal dayMidDayLoadingTotal" else "", "isFinalized")
+                    if (version >= 2) " dayReceiptTotal dayReturnsTotal dayGiftsTotal dayWasteTotal dayLaboratoryTotal dayMidDayLoadingTotal" else "", "isFinalized")
             for (key in listOf("actualMorningStockTotal", "currentStockTotal", "morningVariance", "startVariance", "endCumulativeVariance", "nightShiftVariance")) {
                 val value = o.get(key) ?: continue
                 if (!value.isJsonNull) requireFields(o, "", "", key, "")
@@ -86,8 +92,13 @@ class BackupManager(private val context: Context, private val database: AppDatab
                 require(o.get("isFinalized").asBoolean == (o.get("startFinalized").asBoolean && o.get("endFinalized").asBoolean))
             }
         }
-        if (version == 2) {
-            for (row in rows("workflows")) requireFields(row.asJsonObject, "name", "id createdAt", "displayOrder", "isActive")
+        if (version >= 2) {
+            for (row in rows("workflows")) {
+                val o = row.asJsonObject
+                requireFields(o, "name", "id createdAt", "displayOrder", "isActive")
+                if (version < 3) o.addProperty("warehouseId", 1L)
+                else requireFields(o, "", "warehouseId", "", "")
+            }
             for (row in rows("history")) {
                 val o = row.asJsonObject
                 requireFields(o, "isoDate changeType note", "id statId productId changedAt", "", "")
@@ -100,7 +111,24 @@ class BackupManager(private val context: Context, private val database: AppDatab
             root.add("workflows", com.google.gson.JsonArray())
             root.add("history", com.google.gson.JsonArray())
         }
+        if (version == 3) {
+            for (row in rows("warehouses")) requireFields(row.asJsonObject, "name", "id createdAt", "", "")
+            val prefs = root.getAsJsonObject("settings") ?: throw IllegalArgumentException("تنظیمات موجود نیست")
+            requireFields(prefs, "theme", "", "", "autoSave carryOverConfirmed")
+            com.damdarangha.moghayerat.data.datastore.ThemeMode.valueOf(prefs.get("theme").asString)
+            prefs.get("lastStatDate")?.takeUnless { it.isJsonNull }?.let {
+                requireFields(prefs, "lastStatDate", "", "", ""); LocalDate.parse(it.asString)
+            }
+        } else {
+            root.add("warehouses", gson.toJsonTree(listOf(WarehouseEntity(1L, "انبار اصلی", 0L))))
+        }
         val data = gson.fromJson(root, BackupData::class.java)
+        require(data.warehouses.any { it.id == 1L })
+        require(data.warehouses.all { it.id > 0 && it.name.isNotBlank() })
+        require(data.warehouses.map { it.id }.toSet().size == data.warehouses.size)
+        require(data.warehouses.map { it.name }.toSet().size == data.warehouses.size)
+        val warehouseIds = data.warehouses.map { it.id }.toSet()
+        require(data.workflows.all { it.warehouseId in warehouseIds })
         fun unique(ids: List<Long>) = ids.all { it > 0 } && ids.toSet().size == ids.size
         require(unique(data.products.map { it.id }) && unique(data.dailyStats.map { it.id }) &&
             unique(data.workflows.map { it.id }) && unique(data.history.map { it.id })) { "شناسه تکراری یا نامعتبر" }
@@ -110,7 +138,7 @@ class BackupManager(private val context: Context, private val database: AppDatab
         data.products.forEach { require(it.boxCapacity > 0); it.toDomain() }
         val productIds = data.products.map { it.id }.toSet()
         require(data.dailyStats.all { it.productId in productIds }) { "محصول مرجع آمار موجود نیست" }
-        if (version == 2) {
+        if (version >= 2) {
             val workflowIds = data.workflows.map { it.id }.toSet()
             require(data.products.all { it.workflowId in workflowIds }) { "گردش کار مرجع موجود نیست" }
         }
@@ -124,11 +152,13 @@ class BackupManager(private val context: Context, private val database: AppDatab
             database.withTransaction {
                 val before = snapshot()
                 writeSnapshot(before, "pre_restore")
-                if (data.version == 2) {
+                if (data.version >= 2) {
                     database.statHistoryDao().deleteAll()
                     database.dailyStatDao().deleteAll()
                     database.productDao().deleteAll()
                     database.workflowDao().deleteAll()
+                    database.warehouseDao().deleteAll()
+                    for (warehouse in data.warehouses) database.warehouseDao().insert(warehouse)
                     for (workflow in data.workflows) check(database.workflowDao().insert(workflow) != -1L)
                     for (product in data.products) check(database.productDao().insert(product) != -1L)
                     for (stat in data.dailyStats) check(database.dailyStatDao().insert(stat) != -1L)
@@ -152,13 +182,44 @@ class BackupManager(private val context: Context, private val database: AppDatab
                     }
                 }
             }
-            RestoreResult(true, if (data.version == 2) "بازیابی پایگاه داده انجام شد؛ تنظیمات دستگاه تغییر نکرد." else "ورود افزایشی پشتیبان قدیمی انجام شد؛ اطلاعات فعلی حذف نشد.")
+            if (data.version == 3) {
+                try {
+                    settings.restore(checkNotNull(data.settings))
+                    RestoreResult(true, "پایگاه داده و تنظیمات بازیابی شدند.")
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { RestoreResult(true, "پایگاه داده بازیابی شد، اما تنظیمات بازیابی نشدند. پشتیبان اضطراری محفوظ است: ${e.message}") }
+            } else RestoreResult(true, if (data.version == 2) "بازیابی پایگاه داده انجام شد؛ تنظیمات دستگاه تغییر نکرد." else "ورود افزایشی پشتیبان قدیمی انجام شد؛ اطلاعات فعلی حذف نشد.")
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { RestoreResult(false, "بازیابی ناموفق؛ اطلاعات قبلی حفظ شد: ${e.message}") }
+    }
+    suspend fun importBackup(uri: Uri): File = withContext(Dispatchers.IO) {
+        val temp = File.createTempFile("import_", ".tmp", backupDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("فایل قابل خواندن نیست")
+            input.use { source ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var size = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        size += count
+                        require(size <= maxBytes) { "حجم پشتیبان بیش از حد مجاز است" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            readBackup(temp) // Validate before making it available for explicit restore.
+            val target = File(backupDir, "import_${UUID.randomUUID()}.json")
+            check(temp.renameTo(target))
+            target
+        } finally { temp.delete() }
     }
     fun deleteBackup(file: File): Boolean = file.canonicalFile.parentFile == backupDir.canonicalFile && file.delete()
 }
 data class BackupData(val version: Int, val createdAt: Long, val products: List<ProductEntity>,
     val dailyStats: List<DailyStatEntity>, val workflows: List<WorkflowEntity> = emptyList(),
-    val history: List<StatHistoryEntity> = emptyList())
+    val history: List<StatHistoryEntity> = emptyList(),
+    val warehouses: List<WarehouseEntity> = emptyList(), val settings: SettingsBackup? = null)
 data class RestoreResult(val success: Boolean, val message: String)

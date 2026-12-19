@@ -55,16 +55,18 @@ class AnalyticsViewModel(private val app: MoghayeratApplication): ViewModel() {
                 val range = PeriodRange.rolling(query.end, query.days)
                 val (scopes, report) = withContext(Dispatchers.IO) {
                     app.database.withTransaction {
-                        val workflows = app.database.workflowDao().getAll().sortedBy { it.name }
-                        val names = workflows.associate { it.id to it.name }
+                        val workflows = app.database.workflowDao().getAll().associateBy { it.id }
+                        val warehouses = app.database.warehouseDao().getAll()
+                        val names = warehouses.associate { it.id to it.name }
                         val products = app.database.productDao().getAllProducts().associateBy { it.id }
                         val rows = app.database.dailyStatDao().getRange(range.start.toString(), range.end.toString()).mapNotNull { stat ->
                             val product = products[stat.productId] ?: return@mapNotNull null
-                            if (query.scopeId != null && product.workflowId != query.scopeId) return@mapNotNull null
-                            PeriodRow(stat, product.name, names[product.workflowId] ?: "—",
+                            val workflow = workflows[product.workflowId] ?: return@mapNotNull null
+                            if (query.scopeId != null && workflow.warehouseId != query.scopeId) return@mapNotNull null
+                            PeriodRow(stat, product.name, (names[workflow.warehouseId] ?: "—") + " / " + workflow.name,
                                 if (product.toDomain().isRoundBox) "باکس" else "عدد")
                         }
-                        workflows.map { it.id to it.name } to PeriodReport(query.scopeId?.let { names[it] } ?: "همه انبارها / گردش کارها", range, rows)
+                        warehouses.map { it.id to it.name } to PeriodReport(query.scopeId?.let { names[it] } ?: "همه انبارها", range, rows)
                     }
                 }
                 _state.update { it.copy(scopes = scopes, report = report, loading = false) }
@@ -118,7 +120,7 @@ fun AnalyticsScreen(onBack: () -> Unit, vm: AnalyticsViewModel = viewModel(facto
                     DatePickerDialog(context, { _, y, m, d -> vm.end(LocalDate.of(y,m+1,d)) },
                         state.end.year, state.end.monthValue-1, state.end.dayOfMonth).show()
                 }, modifier = Modifier.fillMaxWidth()) { Text("پایان بازه: " + JalaliDateConverter.gregorianToJalaliString(state.end.toString())) }
-                Text("فیلتر انبار / گردش کار", style = MaterialTheme.typography.labelLarge)
+                Text("فیلتر انبار", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(state.scopeId == null, { vm.select(null) }, { Text("همه") })
                     state.scopes.forEach { (id,name) -> FilterChip(state.scopeId == id, { vm.select(id) }, { Text(name) }) }

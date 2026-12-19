@@ -75,11 +75,13 @@ fun HomeScreen(
     onBackupClick: () -> Unit,
     onAnalyticsClick: () -> Unit = {},
     onAuditClick: () -> Unit = {},
+    onWarehousesClick: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(MoghayeratApplication.instance)
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedWarehouse = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
 
     Column(
         modifier = Modifier
@@ -135,6 +137,25 @@ fun HomeScreen(
         }
         Spacer(modifier = Modifier.height(12.dp))
 
+        androidx.compose.material3.OutlinedButton(onClick = onWarehousesClick, modifier = Modifier.fillMaxWidth()) {
+            Text("مدیریت انبارها")
+        }
+        Text("انبار فعال", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.TextButton(onClick = { selectedWarehouse.value = null }) { Text("همه") }
+            // Use a dropdown for an arbitrary number of warehouses.
+            val expanded = remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.material3.TextButton(onClick = { expanded.value = true }) {
+                Text(state.warehouses.firstOrNull { it.id == selectedWarehouse.value }?.name ?: "انتخاب انبار")
+            }
+            androidx.compose.material3.DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
+                state.warehouses.forEach { warehouse ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(warehouse.name) }, onClick = {
+                        selectedWarehouse.value = warehouse.id; expanded.value = false
+                    })
+                }
+            }
+        }
         // ===== بخش گردش کارها =====
         Text(
             text = "گردش کارهای آمارگیر",
@@ -147,7 +168,7 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         // کارت‌های گردش کار
-        state.workflows.forEach { workflow ->
+        state.workflows.filter { selectedWarehouse.value == null || it.warehouseId == selectedWarehouse.value }.forEach { workflow ->
             WorkflowCard(
                 workflowName = workflow.name,
                 workflowId = workflow.id,
@@ -160,7 +181,8 @@ fun HomeScreen(
                     onWorkflowClick(
                         com.damdarangha.moghayerat.domain.model.Workflow(
                             id = workflow.id,
-                            name = workflow.name
+                            name = workflow.name,
+                            warehouseId = workflow.warehouseId
                         )
                     )
                 }

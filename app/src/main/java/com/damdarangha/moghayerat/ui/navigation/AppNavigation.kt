@@ -49,6 +49,7 @@ object Routes {
     const val BACKUP = "backup"
     const val ANALYTICS = "analytics"
     const val AUDIT = "audit"
+    const val WAREHOUSES = "warehouses"
 
     fun productList(workflowId: Long) = "product_list/$workflowId"
     fun statEntry(productId: Long, isoDate: String, stage: String = "FULL") = "stat_entry/$productId/$isoDate/$stage"
@@ -131,7 +132,8 @@ fun AppNavigation() {
                         onWorkflowManagementClick = { navController.navigate(Routes.WORKFLOW_MANAGEMENT) },
                         onBackupClick = { navController.navigate(Routes.BACKUP) },
                         onAnalyticsClick = { navController.navigate(Routes.ANALYTICS) },
-                        onAuditClick = { navController.navigate(Routes.AUDIT) }
+                        onAuditClick = { navController.navigate(Routes.AUDIT) },
+                        onWarehousesClick = { navController.navigate(Routes.WAREHOUSES) }
                     )
                 }
             }
@@ -235,6 +237,9 @@ fun AppNavigation() {
 
         composable(Routes.ANALYTICS) {
             com.damdarangha.moghayerat.ui.screen.analytics.AnalyticsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.WAREHOUSES) {
+            com.damdarangha.moghayerat.ui.screen.warehouse.WarehouseScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.AUDIT) {
             com.damdarangha.moghayerat.ui.screen.analytics.AuditScreen(onBack = { navController.popBackStack() })

@@ -11,7 +11,8 @@ data class Workflow(
     val name: String,
     val displayOrder: Int = 0,
     val isActive: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val warehouseId: Long = 1L
 )
 
 /**

@@ -8,3 +8,6 @@ Release is an experimental prerelease only, never the latest stable release.
 
 ## Alpha03
 Lightweight navigation and restored tab state; schema 9 with independent stage locks; rolling 1/7/30-day analytics, historical audit view and real XLSX/PDF export. Existing workflows are used as independent inventory scopes, not a separate warehouse hierarchy. Instrumented migration, device performance and production upgrade remain unverified.
+
+## Alpha04
+Adds separate warehouse records and warehouse-scoped workflows/analytics, non-destructive schema 10 migration, backup format 3 with warehouses and settings, validated external JSON import. Existing workflows remain in the main warehouse. DataStore preferences are restored after the transactional database restore, so a separate settings failure is explicitly reported. Full historical migration/device tests remain required.

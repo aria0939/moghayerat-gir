@@ -1,6 +1,8 @@
 package com.damdarangha.moghayerat.data.db
 
 import androidx.room.Database
+import com.damdarangha.moghayerat.data.db.dao.WarehouseDao
+import com.damdarangha.moghayerat.data.db.entity.WarehouseEntity
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -15,15 +17,17 @@ import com.damdarangha.moghayerat.data.db.entity.WorkflowEntity
 
 @Database(
     entities = [
+        WarehouseEntity::class,
         WorkflowEntity::class,
         ProductEntity::class,
         DailyStatEntity::class,
         StatHistoryEntity::class
     ],
-    version = 9,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
+    version = 10,  // افزایش نسخه برای ستون‌های عملیات روزانه روز (day*)
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun warehouseDao(): WarehouseDao
     abstract fun workflowDao(): WorkflowDao
     abstract fun productDao(): ProductDao
     abstract fun dailyStatDao(): DailyStatDao
@@ -128,6 +132,15 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("UPDATE daily_stats SET startFinalized = isFinalized, endFinalized = CASE WHEN isFinalized = 1 AND currentStockTotal IS NOT NULL THEN 1 ELSE 0 END")
                 db.execSQL("UPDATE daily_stats SET isFinalized = CASE WHEN startFinalized = 1 AND endFinalized = 1 THEN 1 ELSE 0 END")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_stats_isoDate ON daily_stats(isoDate)")
+            }
+        }
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS warehouses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_warehouses_name ON warehouses(name)")
+                db.execSQL("INSERT INTO warehouses (id, name, createdAt) VALUES (1, 'انبار اصلی', 0)")
+                db.execSQL("ALTER TABLE workflows ADD COLUMN warehouseId INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workflows_warehouseId ON workflows(warehouseId)")
             }
         }
     }

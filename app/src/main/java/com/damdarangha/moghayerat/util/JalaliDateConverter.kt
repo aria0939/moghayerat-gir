@@ -28,10 +28,10 @@ object JalaliDateConverter {
         val day: Int      // 1..31
     ) {
         /** فرمت استاندارد: 1403/07/22 */
-        fun toDateString(): String = "%04d/%02d/%02d".format(year, month, day)
+        fun toDateString(): String = String.format(java.util.Locale.US, "%04d/%02d/%02d", year, month, day)
 
         /** فرمت امن برای نام فایل: 1403-07-22 */
-        fun toFileSafeString(): String = "%04d-%02d-%02d".format(year, month, day)
+        fun toFileSafeString(): String = String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, day)
 
         /** فرمت نمایشی: ۲۲ مهر ۱۴۰۳ */
         fun toDisplayString(): String {
@@ -172,7 +172,7 @@ object JalaliDateConverter {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
-        return "%04d-%02d-%02d".format(year, month, day)
+        return String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, day)
     }
 
     /**

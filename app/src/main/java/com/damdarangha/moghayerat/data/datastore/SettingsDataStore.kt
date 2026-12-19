@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -29,6 +30,7 @@ class SettingsDataStore(private val context: Context) {
         when (prefs[keyTheme] ?: "LIGHT") {  // دیفالت: LIGHT (مطابق طراحی جدید)
             "LIGHT" -> ThemeMode.LIGHT
             "DARK" -> ThemeMode.DARK
+            "SYSTEM" -> ThemeMode.SYSTEM
             else -> ThemeMode.LIGHT
         }
     }
@@ -45,6 +47,21 @@ class SettingsDataStore(private val context: Context) {
         prefs[keyCarryOverConfirmed] ?: false
     }
 
+    suspend fun snapshot(): SettingsBackup {
+        val prefs = context.settingsDataStore.data.first()
+        return SettingsBackup(prefs[keyTheme] ?: "LIGHT", prefs[keyLastStatDate], prefs[keyAutoSave] ?: true,
+            prefs[keyCarryOverConfirmed] ?: false)
+    }
+    suspend fun restore(value: SettingsBackup) {
+        val theme = ThemeMode.valueOf(value.theme)
+        value.lastStatDate?.let { java.time.LocalDate.parse(it) }
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyTheme] = theme.name
+            if (value.lastStatDate == null) prefs.remove(keyLastStatDate) else prefs[keyLastStatDate] = value.lastStatDate
+            prefs[keyAutoSave] = value.autoSave
+            prefs[keyCarryOverConfirmed] = value.carryOverConfirmed
+        }
+    }
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { prefs ->
             prefs[keyTheme] = mode.name
@@ -71,3 +88,5 @@ class SettingsDataStore(private val context: Context) {
 }
 
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
+
+ data class SettingsBackup(val theme: String, val lastStatDate: String?, val autoSave: Boolean, val carryOverConfirmed: Boolean)

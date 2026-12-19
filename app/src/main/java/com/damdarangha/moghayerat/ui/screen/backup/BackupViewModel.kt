@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import android.net.Uri
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,11 +39,27 @@ class BackupViewModel(
     }
 
     fun refreshBackups() {
-        val backups = app.backupManager.listBackups()
-        _uiState.update { it.copy(backups = backups) }
+        viewModelScope.launch {
+            val backups = withContext(Dispatchers.IO) { app.backupManager.listBackups() }
+            _uiState.update { it.copy(backups = backups) }
+        }
+    }
+    fun importBackup(uri: Uri) {
+        if (_uiState.value.isWorking) return
+        _uiState.update { it.copy(isWorking = true) }
+        viewModelScope.launch {
+            try {
+                val file = app.backupManager.importBackup(uri)
+                _uiState.update { it.copy(pendingRestore = file, message = "پشتیبان وارد و اعتبارسنجی شد؛ برای بازیابی تأیید کنید.") }
+                refreshBackups()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _uiState.update { it.copy(message = "فایل نامعتبر: ${e.message}") } }
+            finally { _uiState.update { it.copy(isWorking = false) } }
+        }
     }
 
     fun createBackup() {
+        if (_uiState.value.isWorking) return
         viewModelScope.launch {
             _uiState.update { it.copy(isWorking = true) }
             try {
@@ -76,6 +96,7 @@ class BackupViewModel(
             _uiState.update { it.copy(isWorking = true, pendingRestore = null) }
             try {
                 val result = app.backupManager.restoreBackup(file, confirm = true)
+                refreshBackups()
                 _uiState.update {
                     it.copy(
                         isWorking = false,
