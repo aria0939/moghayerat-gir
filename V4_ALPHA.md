@@ -11,3 +11,6 @@ Lightweight navigation and restored tab state; schema 9 with independent stage l
 
 ## Alpha04
 Adds separate warehouse records and warehouse-scoped workflows/analytics, non-destructive schema 10 migration, backup format 3 with warehouses and settings, validated external JSON import. Existing workflows remain in the main warehouse. DataStore preferences are restored after the transactional database restore, so a separate settings failure is explicitly reported. Full historical migration/device tests remain required.
+
+## Alpha05
+Selected business date is now shared by the product list and entry route. Dirty drafts are flushed on back navigation and backgrounding; when autosave is off, leaving requires save/discard choice. Device tests are still required.

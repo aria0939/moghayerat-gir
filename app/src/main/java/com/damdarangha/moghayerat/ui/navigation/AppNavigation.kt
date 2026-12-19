@@ -144,24 +144,12 @@ fun AppNavigation() {
             arguments = listOf(navArgument("workflowId") { type = NavType.LongType })
         ) { backStackEntry ->
             val workflowId = backStackEntry.arguments?.getLong("workflowId") ?: 0L
-            val app = com.damdarangha.moghayerat.MoghayeratApplication.instance
-            val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-            val navigating = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
             ProductListScreen(
                 workflowId = workflowId,
-                onProductClick = { product, stage ->
-                    // استفاده از coroutine به‌جای runBlocking (رفع لگ main thread)
-                    if (!navigating.value) {
-                        navigating.value = true
-                        coroutineScope.launch {
-                            try {
-                                val activeDate = app.dailyStatRepository.getActiveDateForProduct(product.id)
-                                if (navController.currentDestination?.route == Routes.PRODUCT_LIST) {
-                                    navController.navigate(Routes.statEntry(product.id, activeDate, stage)) { launchSingleTop = true }
-                                }
-                            } finally { navigating.value = false }
-                        }
+                onProductClick = { product, stage, date ->
+                    if (navController.currentDestination?.route == Routes.PRODUCT_LIST) {
+                        navController.navigate(Routes.statEntry(product.id, date, stage)) { launchSingleTop = true }
                     }
                 },
                 onBack = { navController.popBackStack() }

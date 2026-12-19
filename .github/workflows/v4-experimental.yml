@@ -43,5 +43,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v4.0.0-alpha04 >/dev/null 2>&1; then echo 'This prerelease tag already exists; artifact available in this run.'; exit 0; fi
-          gh release create v4.0.0-alpha04 app/build/outputs/apk/debug/*.apk --target "$GITHUB_SHA" --title "4.0.0-alpha04 (experimental)" --notes-file V4_ALPHA.md --prerelease --latest=false
+          if gh release view v4.0.0-alpha05 >/dev/null 2>&1; then echo 'This prerelease tag already exists; artifact available in this run.'; exit 0; fi
+          gh release create v4.0.0-alpha05 app/build/outputs/apk/debug/*.apk --target "$GITHUB_SHA" --title "4.0.0-alpha05 (experimental)" --notes-file V4_ALPHA.md --prerelease --latest=false

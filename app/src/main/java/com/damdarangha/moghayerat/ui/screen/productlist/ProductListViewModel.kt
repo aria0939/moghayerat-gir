@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +47,9 @@ class ProductListViewModel(
     private val workflowId: Long
 ) : ViewModel() {
 
+    private val _selectedDate = MutableStateFlow<String?>(null)
+    val selectedDate = _selectedDate.asStateFlow()
+    private var dateJob: kotlinx.coroutines.Job? = null
     private val _searchQuery = MutableStateFlow("")
     private val _statInfos = MutableStateFlow<Map<Long, ProductStatInfo>>(emptyMap())
     private var latestStats: List<com.damdarangha.moghayerat.data.db.entity.DailyStatEntity> = emptyList()
@@ -145,11 +150,22 @@ class ProductListViewModel(
 
     private fun loadStatStatuses() {
         viewModelScope.launch {
-            val activeDate = app.dailyStatRepository.getActiveDate()
-            // بهینه‌سازی: به‌جای N+1 query، یک کوئری بزن و map کن
-            app.dailyStatRepository.observeStatsForDate(activeDate).collect { stats ->
-                refreshFromList(stats)
+            if (_selectedDate.value == null) {
+                val activeDate = app.dailyStatRepository.getActiveDate()
+                if (_selectedDate.value == null) selectDate(activeDate)
             }
+        }
+    }
+
+    fun selectDate(date: String) {
+        LocalDate.parse(date)
+        if (_selectedDate.value == date && dateJob?.isActive == true) return
+        dateJob?.cancel()
+        latestStats = emptyList()
+        _statInfos.value = emptyMap()
+        _selectedDate.value = date
+        dateJob = viewModelScope.launch {
+            app.dailyStatRepository.observeStatsForDate(date).collect { stats -> refreshFromList(stats) }
         }
     }
 
@@ -187,13 +203,8 @@ class ProductListViewModel(
     }
 
     fun refreshStatStatuses() {
-        viewModelScope.launch {
-            refreshMutex.withLock {
-                val activeDate = app.dailyStatRepository.getActiveDate()
-                val stats = app.dailyStatRepository.getStatsForDate(activeDate)
-                refreshFromList(stats)
-            }
-        }
+        val date = _selectedDate.value
+        if (date == null) loadStatStatuses() else if (dateJob?.isActive != true) selectDate(date)
     }
     fun updateSearchQuery(query: String) {
         _searchQuery.update { query }

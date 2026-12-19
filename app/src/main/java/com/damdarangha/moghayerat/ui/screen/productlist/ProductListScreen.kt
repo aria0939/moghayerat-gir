@@ -75,13 +75,15 @@ import androidx.compose.foundation.layout.statusBars
 @Composable
 fun ProductListScreen(
     workflowId: Long,
-    onProductClick: (Product, String) -> Unit,  // product + stage ("START" یا "END")
+    onProductClick: (Product, String, String) -> Unit,  // product + stage ("START" یا "END")
     onBack: () -> Unit,
     viewModel: ProductListViewModel = viewModel(
         factory = ProductListViewModel.factory(MoghayeratApplication.instance, workflowId)
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val date by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     // به‌روزرسانی وضعیت‌ها وقتی کاربر از صفحه ثبت آمار برمی‌گردد
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -116,6 +118,17 @@ fun ProductListScreen(
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    val selected = date?.let { java.time.LocalDate.parse(it) } ?: java.time.LocalDate.now()
+                    android.app.DatePickerDialog(context, { _, y, m, d ->
+                        viewModel.selectDate(java.time.LocalDate.of(y, m + 1, d).toString())
+                    }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
+                }, modifier = Modifier.weight(1f)) {
+                    Text(date?.let { com.damdarangha.moghayerat.util.JalaliDateConverter.gregorianToJalaliString(it) } ?: "انتخاب تاریخ")
+                }
+                androidx.compose.material3.TextButton(onClick = { viewModel.selectDate(java.time.LocalDate.now().toString()) }) { Text("امروز") }
+            }
             // ===== کارت آمار — از totalProducts (لیست اصلی) استفاده می‌کنیم نه فیلترشده =====
             val total = state.totalProducts
             val registered = state.startCount
@@ -211,8 +224,8 @@ fun ProductListScreen(
                         ProductItemCard(
                             product = product,
                             statInfo = statInfo,
-                            onStartClick = { onProductClick(product, "START") },
-                            onEndClick = { onProductClick(product, "END") }
+                            onStartClick = { date?.let { onProductClick(product, "START", it) } },
+                            onEndClick = { date?.let { onProductClick(product, "END", it) } }
                         )
                     }
                 }

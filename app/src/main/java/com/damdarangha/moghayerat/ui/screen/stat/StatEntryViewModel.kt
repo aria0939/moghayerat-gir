@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
 /**
@@ -102,6 +103,7 @@ data class StatEntryUiState(
      */
     val varianceResult: VarianceResult?
         get() {
+            try {
             val product = this.product ?: return null
             val actualMorning = if (hasActualMorningStock) actualMorningStock else null
 
@@ -171,6 +173,7 @@ data class StatEntryUiState(
                     startVariance = day.startVariance, closingVariance = closing.legacy,
                     endCumulativeVariance = closing.cumulative, nightShiftVariance = closing.shift)
             } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
+            } catch (_: IllegalArgumentException) { return null } catch (_: IllegalStateException) { return null }
         }
 }
 
@@ -192,7 +195,10 @@ class StatEntryViewModel(
 
     // ذخیره خودکار با debounce
     private var autoSaveJob: kotlinx.coroutines.Job? = null
-    private val autoSaveDelay = 450L  // ۲ ثانیه
+    private val autoSaveDelay = 450L
+    private var editRevision = 0L
+    private var savedRevision = 0L
+    private var leaving = false
 
     /**
      * آیا این مرحله START است.
@@ -210,6 +216,7 @@ class StatEntryViewModel(
      * اگر ۲ ثانیه تغییری نباشد، ذخیره انجام می‌شود.
      */
     private fun scheduleAutoSave() {
+        editRevision++
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             kotlinx.coroutines.delay(autoSaveDelay)
@@ -289,6 +296,7 @@ class StatEntryViewModel(
      * بر اساس مرحله فعلی، از متد مناسب repository استفاده می‌کند.
      */
     private suspend fun saveDraftSilent() {
+        val revision = editRevision
         val state = _uiState.value
         val product = state.product ?: return
         val input = buildInput()
@@ -298,12 +306,53 @@ class StatEntryViewModel(
             StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
             StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
         }
+        savedRevision = revision
         _uiState.update {
             it.copy(
                 statId = savedId,
                 startStageSaved = stage == StatEntryStage.START || it.startStageSaved,
                 endStageSaved = stage == StatEntryStage.END || it.endStageSaved
             )
+        }
+    }
+
+    fun requestLeave(onLeave: () -> Unit, onUnsaved: () -> Unit, forceSave: Boolean = false) {
+        if (leaving || _uiState.value.isSaving) return
+        leaving = true
+        viewModelScope.launch {
+            try {
+                autoSaveJob?.cancelAndJoin()
+                if (editRevision != savedRevision && !_uiState.value.isFinalized) {
+                    if (!forceSave && !app.settingsDataStore.autoSaveEnabled.first()) {
+                        onUnsaved()
+                        return@launch
+                    }
+                    _uiState.update { it.copy(isSaving = true) }
+                    saveDraftSilent()
+                }
+                onLeave()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _uiState.update { it.copy(saveMessage = "ذخیره قبل از خروج ناموفق: ${e.message}") } }
+            finally { leaving = false; _uiState.update { it.copy(isSaving = false) } }
+        }
+    }
+
+    fun discardAndLeave(onLeave: () -> Unit) {
+        if (leaving || _uiState.value.isSaving) return
+        leaving = true
+        viewModelScope.launch {
+            try { autoSaveJob?.cancelAndJoin(); onLeave() }
+            finally { leaving = false }
+        }
+    }
+
+    fun flushWhenBackgrounded() {
+        if (editRevision == savedRevision || _uiState.value.isSaving || _uiState.value.isFinalized || leaving) return
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            try { if (app.settingsDataStore.autoSaveEnabled.first()) saveDraftSilent() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _uiState.update { it.copy(saveMessage = "خطا در ذخیره خودکار: ${e.message}") } }
         }
     }
 
@@ -551,10 +600,14 @@ class StatEntryViewModel(
     private fun validateAndUpdate() {
         val state = _uiState.value
         val product = state.product ?: return
-        val result = state.varianceResult ?: return
+        val result = state.varianceResult
 
-        // ذخیره خودکار با debounce
+        // Track the edit even if the calculator rejects an invalid number.
         scheduleAutoSave()
+        if (result == null) {
+            _uiState.update { it.copy(showWarning = "مقادیر وارد شده قابل محاسبه نیستند") }
+            return
+        }
 
         // هشدار: بارگیری از موجودی قابل دسترس بیشتر شد (فقط در START)
         if (stage == StatEntryStage.START || stage == StatEntryStage.FULL) {
@@ -603,6 +656,7 @@ class StatEntryViewModel(
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
                     StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
                 }
+                savedRevision = editRevision
                 _uiState.update {
                     it.copy(
                         isSaving = false,
@@ -645,6 +699,7 @@ class StatEntryViewModel(
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = true)
                     StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = true)
                 }
+                savedRevision = editRevision
                 _uiState.update {
                     it.copy(
                         isSaving = false,
@@ -767,6 +822,7 @@ class StatEntryViewModel(
                 )
             }
             _uiState.value = newState
+            editRevision++
 
             // ذخیره در دیتابیس (با try-catch برای جلوگیری از کرش)
             try {
@@ -776,6 +832,7 @@ class StatEntryViewModel(
                     StatEntryStage.END -> app.dailyStatRepository.saveEndStage(input, product, isFinalized = false)
                     StatEntryStage.FULL -> app.dailyStatRepository.saveFullStages(buildInput(StatEntryStage.START), input, product, isFinalized = false)
                 }
+                savedRevision = editRevision
                 _uiState.update {
                     it.copy(
                         statId = savedId,
@@ -810,6 +867,7 @@ class StatEntryViewModel(
         val state = _uiState.value
         val statId = state.statId
         if (statId == null) {
+            savedRevision = editRevision
             // اگر statId نبود، فقط state را ریست کن
             _uiState.update {
                 it.copy(
@@ -847,6 +905,7 @@ class StatEntryViewModel(
         viewModelScope.launch {
             try {
                 app.dailyStatRepository.deleteStat(statId)
+                savedRevision = editRevision
                 _uiState.update {
                     it.copy(
                         openingStock = BoxAndUnits.ZERO,

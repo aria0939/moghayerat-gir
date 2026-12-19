@@ -236,7 +236,7 @@ class DailyStatRepository(
         val jalaliDate = JalaliDateConverter.gregorianToJalaliString(input.isoDate)
 
         // محاسبه کامل برای استخراج مقادیر اول کار و عملیات روزانه روز
-        val fullResult = VarianceCalculator.calculate(input, product)
+        val fullResult = VarianceCalculator.calculate(input.copy(nightLoading = BoxAndUnits.ZERO, currentStock = null), product)
 
         // حفظ داده‌های آخر کار از رکورد موجود (در صورت وجود)
         val currentStockTotal: Int? = existing?.currentStockTotal

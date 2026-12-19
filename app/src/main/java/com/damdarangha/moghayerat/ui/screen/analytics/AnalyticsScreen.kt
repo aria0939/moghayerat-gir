@@ -134,7 +134,7 @@ fun AnalyticsScreen(onBack: () -> Unit, vm: AnalyticsViewModel = viewModel(facto
                             Text(report.scopeName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(JalaliDateConverter.gregorianToJalaliString(report.range.start.toString()) + " تا " + JalaliDateConverter.gregorianToJalaliString(report.range.end.toString()))
                             Text(if(summary.complete == 0) "شمارش پایان ثبت نشده" else "نرخ تطابق: ${(summary.accuracy*100).toInt()}٪", style = MaterialTheme.typography.headlineSmall)
-                            LinearProgressIndicator(progress = summary.accuracy, modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(progress = { summary.accuracy }, modifier = Modifier.fillMaxWidth())
                             Text("رکورد: ${summary.rows} | شمارش پایان: ${summary.complete} | بدون شمارش: ${summary.missing}")
                             Text("مطابق: ${summary.matched}    کسری: ${summary.deficit}    اضافه: ${summary.surplus}")
                             Text("شاخص‌ها بر اساس تعداد رکورد هستند؛ باکس و عدد با هم جمع نمی‌شوند.", style = MaterialTheme.typography.bodySmall)
@@ -153,7 +153,7 @@ fun AnalyticsScreen(onBack: () -> Unit, vm: AnalyticsViewModel = viewModel(facto
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(JalaliDateConverter.gregorianToJalaliString(date), fontWeight = FontWeight.Bold)
-                            LinearProgressIndicator(progress = s.accuracy, modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(progress = { s.accuracy }, modifier = Modifier.fillMaxWidth())
                             Text("مطابق ${s.matched} | کسری ${s.deficit} | اضافه ${s.surplus} | خالی ${s.missing}", style = MaterialTheme.typography.bodySmall)
                         }
                     }

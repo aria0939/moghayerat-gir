@@ -43,6 +43,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,6 +100,24 @@ fun StatEntryScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    val requestBack = { viewModel.requestLeave(onBack, { showLeaveDialog = true }) }
+    BackHandler { requestBack() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.flushWhenBackgrounded()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (showLeaveDialog) {
+        AlertDialog(onDismissRequest = { showLeaveDialog = false },
+            title = { Text("تغییرات ذخیره نشده") },
+            text = { Text("ذخیره خودکار خاموش است. قبل از خروج تغییرات را ذخیره می‌کنید؟") },
+            confirmButton = { Button(onClick = { showLeaveDialog = false; viewModel.requestLeave(onBack, {}, true) }) { Text("ذخیره و خروج") } },
+            dismissButton = { TextButton(onClick = { showLeaveDialog = false; viewModel.discardAndLeave(onBack) }) { Text("خروج بدون ذخیره") } })
+    }
 
     // نمایش پیام ذخیره
     LaunchedEffect(state.saveMessage) {
@@ -133,7 +156,7 @@ fun StatEntryScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = requestBack, enabled = !state.isSaving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
                 },
@@ -312,7 +335,7 @@ fun StatEntryScreen(
                     value = state.openingStock,
                     product = product,
                     onValueChange = viewModel::updateOpeningStock,
-                    enabled = !state.isFinalized && !isEndStage  // در END غیرفعال
+                    enabled = !state.isFinalized && !state.isSaving && !isEndStage  // در END غیرفعال
                 )
 
                 BoxUnitInput(
@@ -320,7 +343,7 @@ fun StatEntryScreen(
                     value = state.morningLoading,
                     product = product,
                     onValueChange = viewModel::updateMorningLoading,
-                    enabled = !state.isFinalized && !isEndStage  // در END غیرفعال
+                    enabled = !state.isFinalized && !state.isSaving && !isEndStage  // در END غیرفعال
                 )
 
                 // فیلد شمارش اول کار
@@ -345,7 +368,7 @@ fun StatEntryScreen(
                             Switch(
                                 checked = state.hasActualMorningStock,
                                 onCheckedChange = viewModel::setHasActualMorningStock,
-                                enabled = !state.isFinalized && !isEndStage
+                                enabled = !state.isFinalized && !state.isSaving && !isEndStage
                             )
                         }
                         if (state.hasActualMorningStock) {
@@ -355,7 +378,7 @@ fun StatEntryScreen(
                                 value = state.actualMorningStock ?: BoxAndUnits.ZERO,
                                 product = product,
                                 onValueChange = viewModel::updateActualMorningStock,
-                                enabled = !state.isFinalized && !isEndStage
+                                enabled = !state.isFinalized && !state.isSaving && !isEndStage
                             )
                         }
                     }
@@ -393,7 +416,7 @@ fun StatEntryScreen(
                 value = effReceipt,
                 product = product,
                 onValueChange = fnUpdateReceipt,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             BoxUnitInput(
@@ -401,7 +424,7 @@ fun StatEntryScreen(
                 value = effReturns,
                 product = product,
                 onValueChange = fnUpdateReturns,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             BoxUnitInput(
@@ -409,7 +432,7 @@ fun StatEntryScreen(
                 value = effMidDay,
                 product = product,
                 onValueChange = fnUpdateMidDay,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             BoxUnitInput(
@@ -417,7 +440,7 @@ fun StatEntryScreen(
                 value = effGifts,
                 product = product,
                 onValueChange = fnUpdateGifts,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             BoxUnitInput(
@@ -425,7 +448,7 @@ fun StatEntryScreen(
                 value = effWaste,
                 product = product,
                 onValueChange = fnUpdateWaste,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             BoxUnitInput(
@@ -433,7 +456,7 @@ fun StatEntryScreen(
                 value = effLab,
                 product = product,
                 onValueChange = fnUpdateLab,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             // ===== بخش ۳: بارگیری شب و شمارش آخر کار - فقط در END یا FULL =====
@@ -445,7 +468,7 @@ fun StatEntryScreen(
                     value = state.nightLoading,
                     product = product,
                     onValueChange = viewModel::updateNightLoading,
-                    enabled = !state.isFinalized && !isStartStage  // در START غیرفعال
+                    enabled = !state.isFinalized && !state.isSaving && !isStartStage  // در START غیرفعال
                 )
 
                 BoxUnitInput(
@@ -453,7 +476,7 @@ fun StatEntryScreen(
                     value = state.currentStock ?: BoxAndUnits.ZERO,
                     product = product,
                     onValueChange = viewModel::updateCurrentStock,
-                    enabled = !state.isFinalized && !isStartStage  // در START غیرفعال
+                    enabled = !state.isFinalized && !state.isSaving && !isStartStage  // در START غیرفعال
                 )
             }
 
@@ -603,7 +626,7 @@ fun StatEntryScreen(
                 placeholder = { Text("توضیحات اختیاری (مثلاً علت کسری یا ضایعات)") },
                 minLines = 2,
                 maxLines = 4,
-                enabled = !state.isFinalized
+                enabled = !state.isFinalized && !state.isSaving
             )
 
             Spacer(modifier = Modifier.height(80.dp))
